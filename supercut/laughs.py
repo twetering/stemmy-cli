@@ -81,3 +81,40 @@ def find_laughs(gaps: list[dict], n: int = 220, seed: int = 5) -> list[dict]:
         g["laugh"] = any("lach" in e[2].lower() or "laugh" in e[2].lower() for e in ev)
         out.append(g)
     return out
+
+
+def precise(url: str, start: float, end: float, text: str, pad=(0.9, 1.6)) -> tuple[np.ndarray, list] | None:
+    """
+    Knip een zin exact: venster ruim ophalen (ID3-bewuste range-requests),
+    ElevenLabs STT met woordtijden, de doelzin terugzoeken, op woordgrenzen knippen.
+    → (clip, woorden [(tekst, t0, t1)] relatief aan clip) of None.
+    """
+    import re as _re
+    from .audio import decode
+    from .corpus import norm
+    a = decode(url)
+    w0 = max(0.0, start - pad[0])
+    x = np.asarray(a[int(w0 * SR):int((end + pad[1]) * SR)]).astype(np.float32)
+    with tempfile.TemporaryDirectory() as d:
+        p = Path(d) / "w.wav"
+        write_wav(p, x)
+        words = [w for w in stt(p, events=False).get("words", []) if w.get("type") == "word"]
+    want = [norm(t) for t in text.split() if norm(t)]
+    got = [norm(w["text"]) for w in words]
+    # flexibele uitlijning: STT-tekst wijkt vaak licht af (herhalingen, 'eh', andere spelling)
+    import difflib
+    sm = difflib.SequenceMatcher(None, got, want, autojunk=False)
+    blocks = [b for b in sm.get_matching_blocks() if b.size]
+    if not blocks or sum(b.size for b in blocks) < max(min(2, len(want)), 0.5 * len(want)):
+        return None
+    bi = blocks[0].a - blocks[0].b if blocks[0].b <= 1 else blocks[0].a
+    bi = max(0, bi)
+    j = min(len(got) - 1, blocks[-1].a + blocks[-1].size - 1 + (len(want) - (blocks[-1].b + blocks[-1].size)))
+    t0 = max(0.0, words[bi]["start"] - 0.07)
+    t1 = min(len(x) / SR, words[j]["end"] + 0.16)
+    clip = x[int(t0 * SR):int(t1 * SR)].copy()
+    f = int(0.012 * SR)
+    clip[:f] *= np.linspace(0, 1, f)
+    clip[-f * 3:] *= np.linspace(1, 0, f * 3)
+    rel = [(w["text"], w["start"] - t0, w["end"] - t0) for w in words[bi:j + 1]]
+    return clip, rel

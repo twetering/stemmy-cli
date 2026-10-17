@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mengpaneel</title>
+<style>
+:root{
+  --bg:#13110e; --panel:#1d1a15; --strip:#24201a; --ink:#efe6d2; --dim:#8a806d; --line:#3a342a;
+  --onderwerp:#4fc3b0; --vorm:#e8b14a; --toon:#ef6b5b; --perspectief:#a98bf0; --filter:#9a9a8a;
+  --vfd:#7dffcf;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:13px/1.4 ui-monospace,"SF Mono",Menlo,monospace}
+header{display:flex;align-items:baseline;gap:16px;padding:14px 18px 6px}
+header h1{font-size:15px;letter-spacing:.35em;margin:0}
+header small{color:var(--dim)}
+main{display:grid;grid-template-columns:1fr 360px;gap:14px;padding:8px 18px 18px}
+@media (max-width:1100px){main{grid-template-columns:1fr}}
+.vfd{grid-column:1/-1;background:#06110d;border:1px solid #1c3a30;border-radius:6px;padding:14px 18px;min-height:96px;
+  box-shadow:inset 0 0 30px #000, 0 0 0 4px var(--panel)}
+.vfd .txt{color:var(--vfd);font-size:19px;line-height:1.35;text-shadow:0 0 8px #7dffcf88;min-height:52px}
+.vfd .txt .now{color:#fff}
+.vfd .meta{color:#3fae88;margin-top:6px;font-size:12px;display:flex;gap:18px;flex-wrap:wrap}
+.desk{background:var(--panel);border-radius:8px;padding:12px;overflow-x:auto}
+.groups{display:flex;gap:14px;min-width:max-content}
+.group{display:flex;flex-direction:column;gap:6px}
+.group h3{margin:0;font-size:10px;letter-spacing:.3em;text-transform:uppercase;padding-left:4px}
+.strips{display:flex;gap:4px}
+.strip{width:46px;background:var(--strip);border-radius:4px;padding:8px 0 6px;display:flex;flex-direction:column;align-items:center;gap:6px;
+  border-top:3px solid var(--c);opacity:.55;transition:opacity .2s}
+.strip.on{opacity:1}
+.strip button.led{width:16px;height:16px;border-radius:50%;border:1px solid #000;background:#2b261f;cursor:pointer;padding:0}
+.strip.on button.led{background:var(--c);box-shadow:0 0 8px var(--c)}
+.track{position:relative;height:220px;width:30px}
+.track .meter{position:absolute;left:2px;bottom:0;width:5px;background:var(--c);border-radius:2px;opacity:.85;transition:height .35s;height:0}
+.track .groove{position:absolute;left:50%;top:0;bottom:0;width:3px;margin-left:-1px;background:#0c0b09;border-radius:2px}
+.track input{position:absolute;left:50%;top:50%;width:220px;margin:0;transform:translate(-50%,-50%) rotate(-90deg);
+  -webkit-appearance:none;appearance:none;background:transparent;cursor:ns-resize}
+.track input::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:28px;border-radius:3px;
+  background:linear-gradient(90deg,#d8d0bf,#fff 45%,#8a8270 50%,#d8d0bf 55%);border:1px solid #000;box-shadow:0 2px 4px #000}
+.track input::-moz-range-thumb{width:16px;height:28px;border-radius:3px;background:#e6dfcf;border:1px solid #000}
+.strip label{writing-mode:vertical-rl;transform:rotate(180deg);font-size:11px;letter-spacing:.06em;height:84px;text-align:left;color:var(--ink)}
+.strip .val{font-size:10px;color:var(--dim)}
+.transport{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center}
+.transport button,.transport select{background:#2c271f;color:var(--ink);border:1px solid #000;border-radius:4px;padding:8px 12px;
+  font:inherit;cursor:pointer;box-shadow:inset 0 1px 0 #ffffff14}
+.transport button.lit{background:#5b2a22;color:#ffd6cc;box-shadow:0 0 10px #ef6b5b66}
+.transport .sep{width:1px;height:26px;background:var(--line);margin:0 4px}
+.transport .hint{color:var(--dim);font-size:11px}
+.side{display:flex;flex-direction:column;gap:10px}
+.map{background:var(--panel);border-radius:8px;padding:10px}
+.map canvas{width:100%;aspect-ratio:1;display:block;background:#0f0d0a;border-radius:4px;cursor:crosshair}
+.map .ax{display:flex;justify-content:space-between;color:var(--dim);font-size:10px;margin-top:4px}
+.queue{background:var(--panel);border-radius:8px;padding:10px;max-height:330px;overflow:auto}
+.queue h4{margin:0 0 6px;font-size:10px;letter-spacing:.3em;color:var(--dim)}
+.queue div{padding:5px 6px;border-radius:3px;cursor:pointer;color:#cfc6b2;font-size:12px}
+.queue div:hover{background:#2a251e}
+.queue div b{color:var(--dim);font-weight:normal;margin-right:6px}
+.queue div.cur{background:#1c3a30;color:#cfffe9}
+</style>
+</head>
+<body>
+<header><h1>MENGPANEEL</h1><small id="sub"></small></header>
+<main>
+  <div class="vfd"><div class="txt" id="txt">Zet een kanaal aan (lampje), schuif, en druk op ▶ — of klik op een punt in de kaart.</div>
+    <div class="meta" id="meta"></div></div>
+  <div class="desk">
+    <div class="groups" id="groups"></div>
+    <div class="transport">
+      <select id="pod"></select>
+      <span class="sep"></span>
+      <button id="play">▶ speel</button>
+      <button id="auto">⟳ doorspelen</button>
+      <span class="sep"></span>
+      <select id="sweepAx"></select>
+      <button id="sweep">↗ glijd 0→1</button>
+      <span class="sep"></span>
+      <button id="reset">reset</button>
+      <button id="rand">dobbel</button>
+      <span class="hint">spatie = speel · klik in kaart = neem die stem over</span>
+    </div>
+  </div>
+  <div class="side">
+    <div class="map"><canvas id="map" width="680" height="680"></canvas>
+      <div class="ax"><span id="ax0"></span><span id="ax1"></span></div></div>
+    <div class="queue"><h4>DICHTSTBIJ DE MIX</h4><div id="q"></div></div>
+  </div>
+</main>
+<script>
+const D = /*DATA*/null;
+const N = D.namen, F = D.fr, K = N.length;
+const KLEUR = {onderwerp:'var(--onderwerp)',vorm:'var(--vorm)',toon:'var(--toon)',perspectief:'var(--perspectief)',filter:'var(--filter)'};
+const HEX = {onderwerp:'#4fc3b0',vorm:'#e8b14a',toon:'#ef6b5b',perspectief:'#a98bf0',filter:'#9a9a8a'};
+const LABEL = {tech_ai:'tech / AI',geld_werk:'geld / werk',wij_mensen:'wij / mensen',sterfelijkheid:'lichaam / dood'};
+document.getElementById('sub').textContent = `${F.length.toLocaleString('nl')} zinnen · ${K} vragen aan de Decisions API · elke fader is een vraag`;
+
+// ── staat ───────────────────────────────────────────────────────────
+const doel = new Array(K).fill(0.5), aan = new Array(K).fill(false);
+const zIdx = N.indexOf('zelfstandig');
+doel[zIdx] = 1; aan[zIdx] = true;            // filter: alleen fragmenten die los te begrijpen zijn
+const gespeeld = [];                           // recent gespeeld: niet herhalen
+let huidig = -1, auto = false, sweeping = false, podcast = '';
+const telPod = {}; F.forEach(f => telPod[f.f] = (telPod[f.f] || 0) + 1);
+const kort = t => t.split(/[:,(—-]/)[0].trim();
+
+// ── kanaalstrips ────────────────────────────────────────────────────
+const strips = [];
+const groepen = [...new Set(N.map(n => D.groep[n]))];
+const G = document.getElementById('groups');
+for (const g of groepen) {
+  const box = document.createElement('div'); box.className = 'group';
+  box.innerHTML = `<h3 style="color:${KLEUR[g]}">${g}</h3><div class="strips"></div>`;
+  G.appendChild(box);
+  N.forEach((n, i) => {
+    if (D.groep[n] !== g) return;
+    const s = document.createElement('div'); s.className = 'strip'; s.style.setProperty('--c', KLEUR[g]);
+    s.innerHTML = `<button class="led" title="kanaal aan/uit"></button>
+      <div class="track"><div class="groove"></div><div class="meter"></div><input type="range" min="0" max="1" step="0.01"></div>
+      <span class="val"></span><label>${LABEL[n] || n.replace('_',' ')}</label>`;
+    const inp = s.querySelector('input'), led = s.querySelector('.led');
+    inp.value = doel[i];
+    inp.oninput = () => { doel[i] = +inp.value; if (!aan[i]) zet(i, true); toon(); };
+    led.onclick = () => { zet(i, !aan[i]); toon(); };
+    box.querySelector('.strips').appendChild(s);
+    strips[i] = {s, inp, meter: s.querySelector('.meter'), val: s.querySelector('.val')};
+  });
+}
+function zet(i, v) { aan[i] = v; strips[i].s.classList.toggle('on', v); }
+function sync() { N.forEach((_, i) => { strips[i].inp.value = doel[i]; strips[i].s.classList.toggle('on', aan[i]); strips[i].val.textContent = aan[i] ? doel[i].toFixed(2) : '—'; }); }
+sync();
+
+const sel = document.getElementById('sweepAx');
+N.forEach((n, i) => { if (i !== zIdx) sel.add(new Option('glijd: ' + (LABEL[n] || n), i)); });
+sel.value = N.indexOf('kwetsbaar');
+const pod = document.getElementById('pod');
+pod.add(new Option(`alle podcasts (${F.length})`, ''));
+Object.entries(telPod).sort((a, b) => b[1] - a[1]).forEach(([p, n]) => pod.add(new Option(`${kort(p)} (${n})`, p)));
+pod.onchange = () => { podcast = pod.value; gespeeld.length = 0; toon(); };
+
+// ── zoeken in de vraagruimte ────────────────────────────────────────
+function afstand(q) {
+  let s = 0, w = 0;
+  for (let i = 0; i < K; i++) if (aan[i]) {
+    if (i === zIdx) { if (q[i] < 0.5) return 9; continue; }   // filter, geen afstand
+    const d = q[i] - doel[i]; s += d * d; w++;
+  }
+  return w ? Math.sqrt(s / w) : 0;
+}
+function ranglijst(n = 14) {
+  const actief = aan.some((a, i) => a && i !== zIdx);
+  const r = F.map((f, i) => [podcast && f.f !== podcast ? 99 : actief ? afstand(f.q) : (f.q[zIdx] < .5 ? 9 : Math.random()), i]);
+  r.sort((a, b) => a[0] - b[0]);
+  return r.slice(0, n);
+}
+function volgende() {
+  const r = ranglijst(60).filter(([, i]) => !gespeeld.includes(i));
+  // kleine willekeur tussen de 3 dichtstbij, zodat herhaald drukken varieert
+  return (r[Math.floor(Math.random() * Math.min(3, r.length))] || ranglijst(1)[0])[1];
+}
+
+// ── audio ───────────────────────────────────────────────────────────
+const A = new Audio(); A.preload = 'auto';
+let stopT = null, fadeT = null;
+function speel(i) {
+  return new Promise(res => {
+    const f = F[i]; huidig = i;
+    gespeeld.push(i); if (gespeeld.length > 40) gespeeld.shift();
+    clearTimeout(stopT); clearInterval(fadeT);
+    A.volume = 1;
+    const start = () => { A.currentTime = f.s; A.play().catch(() => {}); };
+    if (A.src !== f.u) { A.src = f.u; A.addEventListener('loadedmetadata', start, {once: true}); } else start();
+    toonFragment(i);
+    const dur = (f.e - f.s) * 1000;
+    stopT = setTimeout(() => {
+      fadeT = setInterval(() => { A.volume = Math.max(0, A.volume - 0.1); if (A.volume <= 0.01) { clearInterval(fadeT); A.pause(); res(); } }, 40);
+    }, dur + 400);
+  });
+}
+
+// ── weergave ────────────────────────────────────────────────────────
+const esc = s => s.replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+function toonFragment(i) {
+  const f = F[i];
+  document.getElementById('txt').innerHTML = `<span class="now">“${esc(f.t.length > 260 ? f.t.slice(0, 260) + '…' : f.t)}”</span>`;
+  const top = f.q.map((v, k) => [v, k]).filter(([, k]) => k !== zIdx).sort((a, b) => b[0] - a[0]).slice(0, 4)
+    .map(([v, k]) => `${LABEL[N[k]] || N[k]} ${v.toFixed(2)}`).join(' · ');
+  document.getElementById('meta').innerHTML = `<span>${esc(f.f)} ${f.j}</span><span>${esc(f.a)}</span><span>afstand ${afstand(f.q).toFixed(3)}</span><span>sterkst: ${top}</span>`;
+  N.forEach((_, k) => strips[k].meter.style.height = (f.q[k] * 100) + '%');
+  toon();
+}
+function toon() {
+  sync();
+  const r = ranglijst();
+  document.getElementById('q').innerHTML = r.map(([d, i]) =>
+    `<div data-i="${i}" class="${i === huidig ? 'cur' : ''}"><b>${d.toFixed(2)}</b>${esc(F[i].t.slice(0, 90))}${F[i].t.length > 90 ? '…' : ''}</div>`).join('');
+  teken(r.map(x => x[1]));
+}
+document.getElementById('q').onclick = e => { const d = e.target.closest('[data-i]'); if (d) speel(+d.dataset.i); };
+
+// ── kaart ───────────────────────────────────────────────────────────
+const C = document.getElementById('map'), X = C.getContext('2d'), W = C.width;
+const kleurVan = f => {   // kleur = groep van de sterkste toon/onderwerp-as
+  let b = 0, bk = 0; f.q.forEach((v, k) => { if (k !== zIdx && v > b) { b = v; bk = k; } });
+  return HEX[D.groep[N[bk]]];
+};
+F.forEach(f => f.c = kleurVan(f));
+const P = f => [16 + f.p[0] * (W - 32), 16 + (1 - f.p[1]) * (W - 32)];
+function teken(top = []) {
+  X.fillStyle = '#0f0d0a'; X.fillRect(0, 0, W, W);
+  X.globalAlpha = .32;
+  for (const f of F) { const [x, y] = P(f); X.globalAlpha = podcast && f.f !== podcast ? .05 : .4; X.fillStyle = f.c; X.fillRect(x - 1.5, y - 1.5, 3, 3); }
+  X.globalAlpha = 1;
+  // spoor van wat gespeeld is
+  X.strokeStyle = '#7dffcf55'; X.lineWidth = 1.5; X.beginPath();
+  gespeeld.forEach((i, n) => { const [x, y] = P(F[i]); n ? X.lineTo(x, y) : X.moveTo(x, y); }); X.stroke();
+  top.forEach((i, n) => { const [x, y] = P(F[i]); X.strokeStyle = '#fff'; X.globalAlpha = 1 - n / 16; X.beginPath(); X.arc(x, y, 5, 0, 7); X.stroke(); });
+  X.globalAlpha = 1;
+  if (huidig >= 0) { const [x, y] = P(F[huidig]); X.fillStyle = '#7dffcf'; X.shadowColor = '#7dffcf'; X.shadowBlur = 16; X.beginPath(); X.arc(x, y, 7, 0, 7); X.fill(); X.shadowBlur = 0; }
+}
+C.onclick = e => {
+  const b = C.getBoundingClientRect(), mx = (e.clientX - b.left) / b.width * W, my = (e.clientY - b.top) / b.height * W;
+  let best = 0, bd = 1e9; F.forEach((f, i) => { if (podcast && f.f !== podcast) return; const [x, y] = P(f), d = (x - mx) ** 2 + (y - my) ** 2; if (d < bd) { bd = d; best = i; } });
+  // neem de stem over: faders springen naar de antwoorden van dit fragment
+  F[best].q.forEach((v, k) => { doel[k] = v; });
+  doel[zIdx] = 1;
+  speel(best);
+};
+const pc = D.pcs;
+document.getElementById('ax0').textContent = `← ${pc[0].neg.join(', ')}   |   ${pc[0].pos.join(', ')} →`;
+document.getElementById('ax1').textContent = `↑ ${pc[1].pos.slice(0, 2).join(', ')}`;
+
+// ── transport ───────────────────────────────────────────────────────
+const bAuto = document.getElementById('auto'), bSweep = document.getElementById('sweep');
+document.getElementById('play').onclick = () => speel(volgende());
+bAuto.onclick = async () => {
+  auto = !auto; bAuto.classList.toggle('lit', auto);
+  while (auto) { await speel(volgende()); await new Promise(r => setTimeout(r, 250)); }
+};
+bSweep.onclick = async () => {
+  if (sweeping) { sweeping = false; return; }
+  sweeping = true; bSweep.classList.add('lit');
+  const k = +sel.value; zet(k, true);
+  for (let v = 0; v <= 1.001 && sweeping; v += 0.2) {
+    doel[k] = +v.toFixed(2); toon();
+    await speel(volgende());
+    await new Promise(r => setTimeout(r, 300));
+  }
+  sweeping = false; bSweep.classList.remove('lit');
+};
+document.getElementById('reset').onclick = () => { N.forEach((_, i) => { doel[i] = .5; zet(i, false); }); doel[zIdx] = 1; zet(zIdx, true); toon(); };
+document.getElementById('rand').onclick = () => {
+  N.forEach((_, i) => { if (i !== zIdx) zet(i, false); });
+  const ks = [...N.keys()].filter(i => i !== zIdx).sort(() => Math.random() - .5).slice(0, 3);
+  ks.forEach(k => { doel[k] = Math.random() < .5 ? .05 : .95; zet(k, true); });
+  toon(); speel(volgende());
+};
+addEventListener('keydown', e => { if (e.code === 'Space' && e.target.tagName !== 'INPUT') { e.preventDefault(); speel(volgende()); } });
+toon();
+</script>
+</body>
+</html>
