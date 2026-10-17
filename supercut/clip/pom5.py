@@ -64,9 +64,13 @@ def akkoorden(m: np.ndarray) -> list[tuple[int, int]]:
     return [akkoord(mono[k * n:(k + 1) * n]) for k in range(max(1, len(mono) // n))]
 
 
+SECTIES: list[float] = []
+
+
 class Sectie:
     def __init__(self, t, akk=None):
         self.t, self.akk = t, akk or []
+        SECTIES.append(t)
 
     def at(self, maat, tel=0.0):
         return self.t + maat * MAAT + tel * TEL
@@ -100,7 +104,8 @@ def main():
         c = C.get(naam)
         y = c["x"] if x is None else x
         t0 = t - (c["lead"] if x is None else 0)
-        ev.append(Event(t=t0, x=y, pan=pan, gain_db=gain, verb=verb, meta=dict(kind="zin", naam=naam)))
+        tekst = " ".join(w[0] for w in c["w"]) if c else naam
+        ev.append(Event(t=t0, x=y, pan=pan, gain_db=gain, verb=verb, meta=dict(kind="zin", naam=naam, tekst=tekst)))
         if dub:
             for p, d in ((-0.85, 0.013), (0.85, 0.021)):
                 ev.append(Event(t=t0 + d, x=y, pan=p, gain_db=gain - 9, verb=verb + 0.1, meta=dict(kind="dub")))
@@ -340,6 +345,7 @@ def main():
         ev.append(Event(t=0, x=m[:, ch], pan=p, gain_db=-8, meta=dict(kind="muziek")))
     x = render(ev, tail=1.0, verb_level=0.28)
     meet = master(x, OUT / "the_future_is_here_5")
+    (OUT / "secties.json").write_text(json.dumps(dict(bpm=BPM, starts=SECTIES)))
     (OUT / "events.json").write_text(json.dumps([dict(t=e.t, dur=len(e.x) / SR, **e.meta) for e in ev], ensure_ascii=False))
     print(f"klaar: {OUT / 'the_future_is_here_5.mp3'}  ({n / SR:.0f}s, in {meet['input_i']} LUFS)")
 
