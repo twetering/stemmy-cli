@@ -41,6 +41,33 @@ V1_TRIM = {"daar": 4, "taxi": 1, "hou": 5, "tegenvallen": 6}
 WOORDEN = {"circus": (0, 7), "panda": (0, 4), "doomers": (25, 29)}        # STT-uitlijning pakte te veel: alleen deze woorden
 
 
+def precise_cache(lijnen: dict, d, pad=(8, 8)) -> dict:
+    """{naam: (bron, index, deel)} → {naam: dict(x, w, lead)}; exact geknipt via STT, gecachet in map d."""
+    d.mkdir(parents=True, exist_ok=True)
+
+    def één(kv):
+        naam, (bron, n, deel) = kv
+        p = d / f"{naam}.wav"
+        if not p.exists():
+            s = bron[n]
+            r = precise(s["url"], s["start"], s["end"], deel or s["text"], pad=pad)
+            if r is None:
+                print("  ! niet gevonden:", naam)
+                return naam, None
+            write_wav(p, r[0])
+            p.with_suffix(".json").write_text(json.dumps(r[1], ensure_ascii=False))
+        return naam, (load_mp3(p), json.load(open(p.with_suffix(".json"))))
+
+    with ThreadPoolExecutor(2) as ex:
+        out = {k: v for k, v in ex.map(één, lijnen.items()) if v}
+    C = {}
+    for k, (x, w) in out.items():
+        y, lead = fx.zacht(x)
+        sh = 0.07 - lead
+        C[k] = dict(x=level(highpass(y, 90), -19), w=[(t, s - sh, e - sh) for t, s, e in w], lead=lead)
+    return C
+
+
 def clips() -> dict:
     d = OUT / "clips"
     d.mkdir(parents=True, exist_ok=True)

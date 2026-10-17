@@ -85,3 +85,29 @@ def oogst(term: str, kands: list[dict], pad: float = 1.2) -> list[dict]:
                 out.append(dict(x=y, schoon=float(piek - rand), dur=len(y) / SR))
                 break
     return sorted(out, key=lambda o: -o["schoon"])
+
+
+def kandidaten_tekst(show: str, term: str, n: int = 40, seed: int = 1, sprekers: dict | None = None) -> list[dict]:
+    """Woord zoeken in de fragment-woorden (ook shows zonder entities, met geïnterpoleerde tijden)."""
+    con = sqlite3.connect(DB_PATH)
+    want = [norm(x) for x in term.split()]
+    rows = con.execute(
+        "SELECT i.id, i.audio_url, f.words FROM fragments f JOIN items i ON i.id=f.item_id JOIN formats fo ON fo.id=i.format_id "
+        "WHERE fo.title LIKE ? AND f.text LIKE ? AND i.audio_url IS NOT NULL", [show + "%", f"%{term}%"]).fetchall()
+    out, gezien = [], set()
+    for iid, url, wj in rows:
+        try:
+            ws = json.loads(wj)
+        except Exception:
+            continue
+        for k in range(len(ws) - len(want) + 1):
+            if [norm(w.get("text", "")) for w in ws[k:k + len(want)]] == want:
+                s, e = ws[k]["start"] / 1000, ws[k + len(want) - 1]["end"] / 1000
+                if (url, round(s)) in gezien:
+                    continue
+                gezien.add((url, round(s)))
+                spk = str(ws[k].get("speaker") or "")
+                wie = (sprekers or {}).get(iid, {}).get(spk, spk.split()[0] if " " in spk or len(spk) > 2 else "?")
+                out.append(dict(url=url, start=s, end=e, wie=wie.lower()))
+    random.Random(seed).shuffle(out)
+    return out[:n]
