@@ -16,6 +16,23 @@ import numpy as np
 from ..audio import SR, _energy, decode, write_wav
 from ..corpus import DB_PATH, norm
 from ..laughs import stt
+from .fx import zacht
+
+
+def verifieer(term: str, clips: list[np.ndarray]) -> list[bool]:
+    """Luister de knippen blind terug (één STT-call): wordt precies `term` gehoord?"""
+    sil = np.zeros(int(0.9 * SR), np.float32)
+    offs, parts, t = [], [], 0.0
+    for x in clips:
+        offs.append((t, t + len(x) / SR))
+        parts += [x / (np.abs(x).max() + 1e-9) * 0.5, sil]
+        t += len(x) / SR + 0.9
+    with tempfile.TemporaryDirectory() as d:
+        p = Path(d) / "v.wav"
+        write_wav(p, np.concatenate(parts))
+        words = [w for w in stt(p, events=False).get("words", []) if w.get("type") == "word"]
+    want = [norm(x) for x in term.split()]
+    return [[norm(w["text"]) for w in words if a - 0.2 <= w["start"] < b] == want for a, b in offs]
 
 
 def kandidaten(show: str, term: str, n: int = 14, seed: int = 1) -> list[dict]:
@@ -58,12 +75,13 @@ def oogst(term: str, kands: list[dict], pad: float = 1.2) -> list[dict]:
                 # stilte vóór/na: hoe schoon is deze knip?
                 en = _energy(x, hop=240, win=480)
                 fr = lambda tt: int(tt * SR / 240)
-                piek = en[fr(s):fr(e)].max() if fr(e) > fr(s) else 0
-                rand = max(en[max(0, fr(s) - 8):fr(s) + 1].max(), en[fr(e):fr(e) + 10].max())
-                y = x[max(0, int((s - 0.03) * SR)):int((e + 0.06) * SR)].copy()
-                f = int(0.005 * SR)
-                y[:f] *= np.linspace(0, 1, f)
-                y[-f * 4:] *= np.linspace(1, 0, f * 4)
-                out.append(dict(x=y, schoon=float(piek - rand), dur=e - s))
+                seg, voor, na = en[fr(s):fr(e)], en[max(0, fr(s) - 8):fr(s) + 1], en[fr(e):fr(e) + 10]
+                if not (len(seg) and len(voor) and len(na)):
+                    break
+                piek, rand = seg.max(), max(voor.max(), na.max())
+                # ruim knippen en dan naar de stilste punten: STT-grenzen zijn vaak te krap
+                a0 = max(0, int((s - 0.09) * SR))
+                y, _ = zacht(x[a0:int((e + 0.18) * SR)], lead=s - a0 / SR, tail=0.16)
+                out.append(dict(x=y, schoon=float(piek - rand), dur=len(y) / SR))
                 break
     return sorted(out, key=lambda o: -o["schoon"])
