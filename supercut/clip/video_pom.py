@@ -57,9 +57,14 @@ class Shot:
                  f"crop={cw}:{ch}:{cx}:{cy},scale={self.size[0]}:{self.size[1]},fps={FPS}",
                  "-f", "rawvideo", "-pix_fmt", "rgb24", "-"], stdout=subprocess.PIPE)
         n = self.size[0] * self.size[1] * 3
-        b = self.p.stdout.read(n)
-        if len(b) == n:
-            self.last = np.frombuffer(b, np.uint8).reshape(self.size[1], self.size[0], 3)
+        for _ in range(15):                             # zwarte aanloopframes na het zoeken overslaan
+            b = self.p.stdout.read(n)
+            if len(b) < n:
+                break
+            f = np.frombuffer(b, np.uint8).reshape(self.size[1], self.size[0], 3)
+            if self.last is not None or f[::16, ::16].mean() > 10:
+                self.last = f
+                break
         return self.last if self.last is not None else np.zeros((self.size[1], self.size[0], 3), np.uint8)
 
     def close(self):
@@ -80,7 +85,7 @@ class Spoor:
 
     def frame(self, t):
         for k, (a, b, maak) in enumerate(self.cuts):
-            if a <= t < b:
+            if a - 1e-4 <= t < b - 1e-4:                # tolerantie: afronding op knipgrenzen
                 if self.actief is None or self.actief[0] != k:
                     if self.actief:
                         self.actief[1].close()

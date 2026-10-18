@@ -16,8 +16,10 @@ from .pom5 import extra_clips
 from .video_pom import BEELD, wie
 
 D = ROOT / "output" / "clip" / "video" / "lipsync"
-# rustige, frontale momenten per host (seconden in S12E05) en de x van hun paneel
-BRON = {"alexander": ([1240, 300, 2000, 90, 1500], 0), "ernst": ([3000, 1750, 1000, 2250, 520], 853)}
+# frontale momenten waarop de spreker in S12E05 zélf zwijgt (diarisatie + handmatig gekeurd):
+# (start, lengte) in seconden, en de x van het paneel
+BRON = {"alexander": ([(1005, 15), (973, 14), (3571, 18), (403, 19), (1288, 62), (806, 79)], 0),
+        "ernst": ([(369, 19), (1351, 27), (2614, 48), (180, 42), (1086, 35), (2597, 10)], 853)}
 
 
 def main():
@@ -35,19 +37,32 @@ def main():
         taken[sleutel] = (wie(e["naam"]), x)
     print(len(taken), "regels")
 
-    def één(kv):
+    teller = {"alexander": 0, "ernst": 0}
+
+    def plan(kv):
         k, (w, x) = kv
-        tijden, x0 = BRON[w]
-        t0 = tijden[hash(k) % len(tijden)] + (hash(k) % 17)
+        ramen, x0 = BRON[w]
         a = np.concatenate([x, np.zeros(int(0.2 * SR), np.float32)])
-        v = paneel(BEELD / "6ZjpLmui7ww.mp4", t0, len(a) / SR + 0.1, x0, D / f"{k}.mp4")
+        dur = len(a) / SR + 0.1
+        n = teller[w]
+        teller[w] += 1
+        start, lengte = ramen[n % len(ramen)]
+        off = 0.6 + ((n // len(ramen)) * 4.3) % max(0.1, lengte - dur - 1.2)    # binnen het stille venster
+        return k, w, a, start + off, dur, x0
+
+    plannen = [plan(kv) for kv in taken.items()]
+    json.dump({k: dict(wie=w, bron=t0) for k, w, _, t0, _, _ in plannen}, open(D / "bronnen.json", "w"), indent=1)
+
+    def één(pl):
+        k, w, a, t0, dur, x0 = pl
+        v = paneel(BEELD / "6ZjpLmui7ww.mp4", t0, dur, x0, D / f"{k}_l.mp4")
         try:
-            return k, sync(v, a, k)
+            return k, sync(v, a, k + "_l")
         except Exception as ex:
             return k, f"FOUT {ex}"
 
     with ThreadPoolExecutor(1) as ex:
-        for k, r in ex.map(één, taken.items()):
+        for k, r in ex.map(één, plannen):
             print(k, r, flush=True)
 
 
