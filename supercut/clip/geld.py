@@ -151,6 +151,7 @@ def main():
         ev.append(Event(t=0, x=m[:, ch], pan=p, gain_db=-6, meta=dict(kind="muziek")))
     x = render(ev, tail=2.5, verb_level=0.22)
     meet = master(x, OUT / "sparen_kost_geld")
+    (OUT / "lied.json").write_text(json.dumps(dict(naam="sparen_kost_geld", bpm=BPM, fase=FASE, refrein=[[12, 20], [36, 40]])))
     (OUT / "events.json").write_text(json.dumps([dict(t=e.t, dur=len(e.x) / SR, **e.meta) for e in ev], ensure_ascii=False))
     print(f"klaar: {OUT / 'sparen_kost_geld.mp3'}  ({len(x) / SR:.0f}s, {meet['input_i']} LUFS)")
     print("over de zang heen:", botsing or "niets")
