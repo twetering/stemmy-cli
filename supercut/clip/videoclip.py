@@ -106,8 +106,13 @@ def main():
     SRC = AFL / "video.mp4"
     pan = json.load(open(AFL / "panelen.json"))
     W, H = pan["breedte"], pan["hoogte"]
-    PANEEL = {k: tuple(v) for k, v in pan["wie"].items()}
     lied = json.load(open(OUT / "lied.json"))
+    PANEEL = {k: tuple(v) for k, v in pan["wie"].items() if k in lied.get("personen", pan["wie"])}
+    # alleen de gekozen personen in beeld: uitsnede over hun (aangrenzende) panelen
+    X0 = min(x for x, _ in PANEEL.values())
+    X1 = max(x + w for x, w in PANEEL.values())
+    assert sum(w for _, w in PANEEL.values()) == X1 - X0, "gekozen panelen liggen niet naast elkaar"
+    OW = (X1 - X0) - (X1 - X0) % 2                       # even breedte voor de encoder
     BPM, FASE, REFREIN = lied["bpm"], lied["fase"], [tuple(r) for r in lied["refrein"]]
     MAAT = 4 * 60 / BPM
     TEL = MAAT / 4
@@ -115,7 +120,19 @@ def main():
     import soundfile as sf
     duur = sf.info(str(OUT / (lied["naam"] + ".wav"))).duration      # beeld duurt precies zo lang als de audio
     luister = json.load(open(AFL / "luister.json"))
-    knik = json.load(open(AFL / "knikken.json"))
+    met_knikken = lied.get("knikken", True) and (AFL / "knikken.json").exists()
+    knik = json.load(open(AFL / "knikken.json")) if met_knikken else {}
+
+    def mondbeweging(x0, w, st, dur):
+        """Beweging rond de mond in een luistershot (5 fps, lage resolutie): laag = echt stil."""
+        raw = subprocess.run(["ffmpeg", "-v", "error", "-ss", f"{st:.2f}", "-i", str(SRC), "-t", f"{dur:.2f}", "-vf",
+                              f"fps=5,crop={w - w % 2}:{H}:{x0}:0,scale=160:270,format=gray", "-f", "rawvideo", "-"],
+                             capture_output=True).stdout
+        v = np.frombuffer(raw, np.uint8).reshape(-1, 270, 160).astype(np.int16)
+        if len(v) < 2:
+            return 1e9
+        reg = v[:, int(270 * 0.28):int(270 * 0.50), int(160 * 0.15):int(160 * 0.85)]
+        return float(np.percentile(np.abs(np.diff(reg, axis=0)).mean((1, 2)), 90))
     rnd = random.Random(3)
 
     # 1. echte momenten: zinnen en woorden → volledig frame op de brontijd
@@ -137,9 +154,9 @@ def main():
     for who, (x0, w) in PANEEL.items():
         sp = Spoor()
         gebruikt = []
-        knikken = sorted(k for b in knik[who] for k, p in b["knikken"] if p >= 2.5)
-        # refreinen
-        for m0, m1 in REFREIN:
+        knikken = sorted(k for b in knik.get(who, []) for k, p in b["knikken"] if p >= 2.5)
+        # refreinen (alleen met knikanalyse; anders gewoon stille luistershots)
+        for m0, m1 in (REFREIN if met_knikken else []):
             t0, t1 = FASE + m0 * MAAT, FASE + m1 * MAAT
             blok = beste_knikblok(who, t1 - t0 + 1, gebruikt)
             gebruikt.append(blok["van"])
@@ -150,16 +167,22 @@ def main():
         t, j = 0.0, rnd.randrange(len(ramen))
         grenzen = sorted({0.0, duur} | {FASE + m * MAAT for m0, m1 in REFREIN for m in (m0, m1)})
         for g0, g1 in zip(grenzen, grenzen[1:]):
-            if any(abs(g0 - (FASE + m0 * MAAT)) < 1e-6 for m0, _ in REFREIN):
+            if met_knikken and any(abs(g0 - (FASE + m0 * MAAT)) < 1e-6 for m0, _ in REFREIN):
                 continue                                    # refrein: al gevuld
             x = g0
             while x < g1 - 1e-6:
                 b = min(g1, FASE + (np.floor((x - FASE) / (4 * MAAT)) + 1) * 4 * MAAT)
                 if b - x < 1.5 or g1 - b < 1.5:
                     b = g1 if g1 - x < 4 * MAAT + 1.5 else max(b, x + 1.5)
-                r0, r1 = ramen[j % len(ramen)]
-                j += 3
-                st = r0 + 0.5 + rnd.uniform(0, max(0.0, r1 - r0 - (b - x) - 1.0))
+                kand = []
+                for _ in range(6):                          # zes kandidaten, de stilste mond wint
+                    r0, r1 = ramen[j % len(ramen)]
+                    j += 5
+                    if r1 - r0 < (b - x) + 1.0:
+                        continue
+                    st = r0 + 0.5 + rnd.uniform(0, max(0.0, r1 - r0 - (b - x) - 1.0))
+                    kand.append((mondbeweging(x0, w, st, b - x), st))
+                st = min(kand)[1] if kand else ramen[j % len(ramen)][0] + 0.5
                 sp.knip(x, b, lambda st=st, x0=x0, w=w: Lezer(st, x0, w))
                 x = b
         sporen[who] = sp
@@ -168,17 +191,18 @@ def main():
         if echt_op(t):
             f = VOL.frame(t)
             assert f.shape == (H, W, 3), f.shape
-            return Image.fromarray(np.ascontiguousarray(f))
-        img = np.zeros((H, W, 3), np.uint8)                 # altijd exact W×H: de encoder rekent op vaste framegrootte
+            return Image.fromarray(np.ascontiguousarray(f[:, X0:X0 + OW]))
+        img = np.zeros((H, X1 - X0, 3), np.uint8)
         for who, (x0, w) in PANEEL.items():
             f = sporen[who].frame(t)
             if f is not None:
-                img[:, x0:x0 + w] = f
-        return Image.fromarray(img)
+                img[:, x0 - X0:x0 - X0 + w] = f
+        return Image.fromarray(np.ascontiguousarray(img[:, :OW]))   # altijd exact OW×H
 
     if a.stills:
         tijden = list(np.linspace(1.0, duur - 2, 10))
-        sheet = Image.new("RGB", (640 * 2, 360 * 5))
+        sw = int(360 * OW / H)
+        sheet = Image.new("RGB", (sw * 2, 360 * 5))
         for k, tt in enumerate(tijden):
             for sp in [VOL, *sporen.values()]:
                 if sp.lezer:
@@ -190,13 +214,13 @@ def main():
                         lz.i = int((tt - aa) * FPS)
                         sp.k, sp.lezer = j, lz
                         break
-            sheet.paste(paint(tt).resize((640, 360)), ((k % 2) * 640, (k // 2) * 360))
+            sheet.paste(paint(tt).resize((sw, 360)), ((k % 2) * sw, (k // 2) * 360))
         sheet.save(OUT / "stills.jpg", quality=85)
         print(OUT / "stills.jpg")
         return
 
     naam = OUT / (lied["naam"] + ".mp4")
-    enc = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}",
+    enc = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{OW}x{H}",
                             "-r", str(FPS), "-i", "-", "-i", str(OUT / (lied["naam"] + ".wav")), "-c:v", "libx264",
                             "-preset", "medium", "-crf", "18", "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "256k",
                             "-shortest", str(naam)], stdin=subprocess.PIPE)

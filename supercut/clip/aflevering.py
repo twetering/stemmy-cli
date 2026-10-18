@@ -318,6 +318,7 @@ def main():
     ap.add_argument("url")
     ap.add_argument("--sprekers", type=int, default=3)
     ap.add_argument("--profiel", action="append", default=[], help="naam=pad/naar/stem.npy")
+    ap.add_argument("--knikken", action="store_true", help="knikanalyse (alleen zinvol als de clip een duidelijke beat heeft)")
     a = ap.parse_args()
     d = map_voor(a.url)
     print("map:", d)
@@ -331,7 +332,8 @@ def main():
     print("panelen:", pan["panelen"], "wie:", pan["wie"], f"drieluik {pan['drieluik_aandeel'] * 100:.0f}% van de tijd")
     lu = luistervensters(d, pan)
     print("luistervensters:", {k: f"{len(v)} / {sum(b - a for a, b in v) / 60:.0f} min" for k, v in lu.items()})
-    knikken(d, mp4, pan, lu)
+    if a.knikken:
+        knikken(d, mp4, pan, lu)
     Z = zinnen(d, stt, sp["namen"])
     (d / "grijs.npy").unlink(missing_ok=True)                 # 2 GB tussenbestand; alle afgeleiden zijn bewaard
     key = lambda s: -(s["songregel"] * 0.5 + s["hook"] * 0.6 + s["grappig"] * 0.5 + s["ongemak"] * 0.4 + s["thema"] * 0.3 + s["zelfstandig"] * 0.3)

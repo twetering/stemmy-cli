@@ -106,6 +106,18 @@ Regressietest van de pijplijn: `output/clip/geld_regressie/` opnieuw renderen te
 (knikken in de refreinen: mediaan 20–29 ms).
 Rapporteer eerlijk wat niet gehaald is (bijv. hosts knikken minder overtuigend dan de gast).
 
+## Beginnersfouten (S12E06 v1 → v2, door de gebruiker afgekeurd)
+- **Elke zin precies één keer.** `zeg()` weigert een tweede gebruik (assert). Een echo mag alleen met twee verschillende mensen.
+- **Wie nauwelijks spreekt, kan eruit.** Zet in `lied.json` `"personen": [...]`: de renderer snijdt dan op hun (aangrenzende)
+  panelen, ook bij de echte frames. Een duel = twee mensen in beeld.
+- **Geen pratende monden bij luisteren.** Diariseer met ElevenLabs (vangt korte 'ja's), en de renderer kiest per luistershot
+  uit zes kandidaten de stilste mond (bewegingsmeting op het mondgebied). Controle: mondbeweging luisteren ≪ spreken
+  (S12E06: 1,3 vs 4,7 en 0,7 vs 2,7).
+- **Energie boven sfeer.** Kies het genre op energie die bij de dynamiek past (paranoia → drill), niet alleen op het plaatje
+  (western was 'niet echt boeiend').
+- **Stotters met een frase, niet met één woord** ("pakken ze mij" ×2): één woord uit vloeiende spraak wordt "klak klak".
+- **Knikanalyse alleen met duidelijke beat** (`--knikken` bij voorbereiden, `"knikken": true` in `lied.json`); anders weglaten.
+
 ## Wat níet werkte (niet herhalen)
 lipsync (LatentSync: "weird en niet-authentiek") · WORLD-vocoder-zang (onverstaanbaar, nepstem) · gegenereerde publieks-sfx ·
 knipsels/tekst/Clippy/logo in beeld · 2+ minuten · trance-compilatie zonder gezongen refrein ("compilatie met muziekje") ·
@@ -115,7 +127,8 @@ zinnen uit andere afleveringen in het drieluik (dan praat niemand echt).
 | Aflevering | Genre (waarom) | Hook | Map |
 |---|---|---|---|
 | POM S12E05 sparen | carnavalskraker (geld + feest = ironie) | Ernst-Jan: "Let op: geld sparen kost geld" | `output/clip/geld/` |
-| POM S12E06 Niknam | spaghettiwestern-duel (beleefd-vijandige standoff, knuppel als wapen) | Alexander: "Waarom pakken ze mij?" | `output/clip/knuppel/` |
+| POM S12E06 Niknam v1 | spaghettiwestern-duel — afgekeurd: te weinig energie | Alexander: "Waarom pakken ze mij?" | `output/clip/knuppel/` |
+| POM S12E06 Niknam v2 | drill (paranoia), alleen Alexander vs. Stijn | idem | `output/clip/knuppel2/` |
 
 ## Kosten per clip (indicatie)
 STT hele aflevering ≈ $0,40/uur · Decisions ≈ $0,10 · 2–3 muziektakes · een paar korte STT-checks. Rekentijd: voorbereiden
