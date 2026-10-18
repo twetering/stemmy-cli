@@ -61,8 +61,31 @@ def download(url: str, d: Path) -> Path:
     return mp4
 
 
+def transcribeer_assembly(d: Path, sprekers: int) -> dict:
+    """Alternatief als ElevenLabs-tegoed op is: AssemblyAI (sprekers + woordtijden), omgezet naar hetzelfde formaat."""
+    import time
+    _env()
+    H = {"authorization": os.environ["ASSEMBLY_API_KEY"]}
+    up = requests.post("https://api.assemblyai.com/v2/upload", headers=H, data=open(d / "audio16k.mp3", "rb"), timeout=600).json()
+    tid = requests.post("https://api.assemblyai.com/v2/transcript", headers=H, timeout=60,
+                        json=dict(audio_url=up["upload_url"], language_code="nl", speaker_labels=True,
+                                  speakers_expected=sprekers)).json()["id"]
+    while True:
+        r = requests.get(f"https://api.assemblyai.com/v2/transcript/{tid}", headers=H, timeout=60).json()
+        if r["status"] in ("completed", "error"):
+            break
+        time.sleep(10)
+    if r["status"] == "error":
+        raise RuntimeError(r.get("error"))
+    words = [dict(text=w["text"], start=w["start"] / 1000, end=w["end"] / 1000, type="word",
+                  speaker_id=f"speaker_{w.get('speaker') or 'A'}") for w in r["words"]]
+    return dict(text=r["text"], words=words, bron="assemblyai")
+
+
 def transcribeer(d: Path, sprekers: int) -> dict:
     p = d / "stt.json"
+    if not p.exists() and os.environ.get("STT") == "assembly":
+        p.write_text(json.dumps(transcribeer_assembly(d, sprekers), ensure_ascii=False))
     if not p.exists():
         _env()
         r = requests.post("https://api.elevenlabs.io/v1/speech-to-text", headers={"xi-api-key": os.environ["ELEVENLABS_API_KEY"]},

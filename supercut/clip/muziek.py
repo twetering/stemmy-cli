@@ -62,3 +62,32 @@ def grid(path: Path, bpm: float) -> dict:
     t0 = beats[0] + (fase if fase < per / 2 else fase - per)
     t0 = t0 % per
     return dict(bpm_gemeten=60 / per, periode=per, t0=t0, beats=beats.tolist(), duur=len(y) / sr)
+
+
+def replicate_lied(model: str, invoer: dict, out: Path) -> Path:
+    """Alternatief voor ElevenLabs: een lied met zang via Replicate (minimax/music-1.5, lucataco/ace-step, ...)."""
+    import time
+    if out.exists():
+        return out
+    from dotenv import load_dotenv
+    load_dotenv(ROOT / ".env", override=True)
+    H = {"Authorization": f"Bearer {os.environ['REPLICATE_API_KEY']}"}
+    info = requests.get(f"https://api.replicate.com/v1/models/{model}", headers=H, timeout=60).json()
+    for k in range(10):
+        r = requests.post("https://api.replicate.com/v1/predictions", headers=H, timeout=120,
+                          json=dict(version=info["latest_version"]["id"], input=invoer))
+        if r.status_code != 429:
+            break
+        time.sleep(15)
+    r.raise_for_status()
+    p = r.json()
+    while p["status"] not in ("succeeded", "failed", "canceled"):
+        time.sleep(4)
+        p = requests.get(p["urls"]["get"], headers=H, timeout=60).json()
+    if p["status"] != "succeeded":
+        raise RuntimeError(p.get("error"))
+    url = p["output"] if isinstance(p["output"], str) else p["output"][0]
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_bytes(requests.get(url, timeout=300).content)
+    out.with_suffix(".invoer.json").write_text(json.dumps(dict(model=model, **invoer), ensure_ascii=False, indent=1))
+    return out

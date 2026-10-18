@@ -112,7 +112,8 @@ def main():
     MAAT = 4 * 60 / BPM
     TEL = MAAT / 4
     ev = json.load(open(OUT / "events.json"))
-    duur = max(e["t"] + e["dur"] for e in ev if e["kind"] != "muziek") + 1.2
+    import soundfile as sf
+    duur = sf.info(str(OUT / (lied["naam"] + ".wav"))).duration      # beeld duurt precies zo lang als de audio
     luister = json.load(open(AFL / "luister.json"))
     knik = json.load(open(AFL / "knikken.json"))
     rnd = random.Random(3)

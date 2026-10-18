@@ -31,7 +31,8 @@ geen enkele toevoeging.
 PYTHONPATH=src:. venv/bin/python -m supercut.clip.aflevering "<youtube-url>" --sprekers 3 \
   --profiel alexander=output/clip/pom4/stem_alex.npy --profiel ernst=output/clip/pom4/stem_ernst.npy
 ```
-Map: `output/clip/afl/<video-id>/`. Doet: download 720p · audio 48k · ElevenLabs STT met diarisatie (≈ $0,40/uur) ·
+Map: `output/clip/afl/<video-id>/`. Doet: download 720p · audio 48k · **ElevenLabs STT** met diarisatie (≈ $0,40/uur; de
+standaard — alles op één plek, en ElevenLabs kan ook tijden per letter leveren; `STT=assembly` alleen als noodoptie bij op tegoed) ·
 sprekers koppelen via stemprofielen (onbekend = `gast`) · **paneelnaden pixelexact meten** (POM-drieluik is níet
 in gelijke derden: 433/419/428 px) · paneel ↔ persoon via correlatie spreken/beweging · **luistervensters** (persoon zwijgt
 ≥ 4 s én drieluik in beeld, dus geen titelkaarten) · **knikken** per persoon (optical flow) · zinnen + Decisions-scores.
@@ -50,7 +51,10 @@ Uit `zinnen.json` (gesorteerd op songregel/hook/grappig/ongemak/thema):
 - **Afsluiter**: een meta-zin of droge grap ("de meest verwarrende CTA in de geschiedenis van POM").
 - Verdeel de sprekers eerlijk; geen gast die alles zegt.
 
-### 3. Het lied (ElevenLabs Music)
+### 3. Het lied (ElevenLabs Music; Replicate `minimax/music-1.5` / `lucataco/ace-step` als extra takes via `muziek.replicate_lied`)
+**Kies het genre bij het gesprek** — nooit standaard carnaval. Lees de transcriptie (vooral de spannendste passage) en
+vertaal de dynamiek naar een genre met ironie: geld → carnavalskraker; vijandig duel journalist vs. techbros →
+spaghettiwestern. Leg de keuze en de reden vast. **Geen artiesten- of componistnamen in de stijlvelden** (ElevenLabs weigert het plan; beschrijf het geluid: "1960s Italian western film score").
 `supercut.clip.muziek.plan()` + `genereer()`; 140 BPM werkt goed. Secties met exacte maatduur; coupletten
 `["...", "room for spoken word samples", "no vocals"]` met `niet=["singing","vocals"]`; refreinen met `tekst=[4 regels]`.
 Genereer **2–3 takes** (verschillende seeds) en kies op analyse, niet op hoop:
@@ -58,8 +62,14 @@ Genereer **2–3 takes** (verschillende seeds) en kies op analyse, niet op hoop:
 - STT op de take: zingt hij in de refreinmaten en zwijgt hij in de coupletten? (take met zang op de verkeerde plek = weg),
 - bewaar `takeNN.stt.json`: die woordtijden zijn de 'verboden zones' voor zinnen.
 Nederlandse zang komt er beschonken uit ("Lero, sparen kost geld") — bij carnaval is dat een feature.
+Analyse: `PYTHONPATH=src:. venv/bin/python -m supercut.clip.takes <bpm> <takes…>` (tempo, fase, zangmaten, zang buiten refrein).
+Getest (S12E06): Replicate MiniMax Music 1.5 en ACE-Step **negeren instrumentale secties** (zingen "aha aha" in de intro /
+in de coupletten, 100–120 s lang) — ElevenLabs met compositieplan is voor deze vorm de enige die de structuur houdt.
 
-### 4. Arrangement (audio) — kopieer `supercut/clip/geld.py`
+### 4. Arrangement (audio) — kopieer `supercut/clip/knuppel.py` (nieuwste sjabloon; `geld.py` is het origineel)
+`knuppel.py` heeft `exact()`: elke gekozen zin wordt opnieuw geknipt met ElevenLabs STT op een venster van ±1,5 s
+(gecachet in `stt_vensters/`), uitgelijnd op de bedoelde tekst en alleen uitgebreid met woorden die er echt op lijken.
+Zo zijn de knippen ook goed als de transcriptie van de hele aflevering grof is (AssemblyAI gaf woorden van 0 ms).
 Pas aan: `TAKE`, `BPM`, `FASE`, `ZINNEN` (naam → (starttijd, eerste woorden ter controle)), `WOORDEN`, en de paden naar
 `afl/<id>/stt.json`, `zinnen.json`, `audio48k.wav`. Regels in de code:
 - knip op STT-woordgrenzen (−0,07 / +0,16 s) en dan `fx.zacht()` naar de stilste punten (geen klikjes, geen buurwoorden);
@@ -100,6 +110,12 @@ Rapporteer eerlijk wat niet gehaald is (bijv. hosts knikken minder overtuigend d
 lipsync (LatentSync: "weird en niet-authentiek") · WORLD-vocoder-zang (onverstaanbaar, nepstem) · gegenereerde publieks-sfx ·
 knipsels/tekst/Clippy/logo in beeld · 2+ minuten · trance-compilatie zonder gezongen refrein ("compilatie met muziekje") ·
 zinnen uit andere afleveringen in het drieluik (dan praat niemand echt).
+
+## Voorbeelden
+| Aflevering | Genre (waarom) | Hook | Map |
+|---|---|---|---|
+| POM S12E05 sparen | carnavalskraker (geld + feest = ironie) | Ernst-Jan: "Let op: geld sparen kost geld" | `output/clip/geld/` |
+| POM S12E06 Niknam | spaghettiwestern-duel (beleefd-vijandige standoff, knuppel als wapen) | Alexander: "Waarom pakken ze mij?" | `output/clip/knuppel/` |
 
 ## Kosten per clip (indicatie)
 STT hele aflevering ≈ $0,40/uur · Decisions ≈ $0,10 · 2–3 muziektakes · een paar korte STT-checks. Rekentijd: voorbereiden
