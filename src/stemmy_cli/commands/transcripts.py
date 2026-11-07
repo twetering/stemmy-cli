@@ -34,25 +34,29 @@ def _import_transcript_to_db(
     entities_imported = 0
     
     now = datetime.utcnow().isoformat()
-    
+    # Eenheid per transcript bepalen, niet per utterance: een eerste utterance die binnen
+    # 1 s begint (bv. start=31 ms) werd anders als seconden opgeslagen.
+    in_ms = any((u.get("end") or 0) > 1000 for u in utterances)
+
     for idx, utterance in enumerate(utterances):
         fragment_id = str(uuid.uuid4())
-        
+
         start_time = utterance.get("start", 0)
         end_time = utterance.get("end", 0)
-        if start_time > 1000:
+        if in_ms:
             start_seconds = start_time / 1000.0
             end_seconds = end_time / 1000.0
         else:
             start_seconds = start_time
             end_seconds = end_time
-        
+
         fragment_data = {
             "id": fragment_id,
             "item_id": item_id,
             "text": utterance.get("text", ""),
             "start_time_seconds": str(start_seconds),
             "end_time_seconds": str(end_seconds),
+            "duration": str(round(end_seconds - start_seconds, 3)),
             "start_time": start_time,
             "end_time": end_time,
             "speaker_label": utterance.get("speaker", "A"),
@@ -397,6 +401,101 @@ def transcribe_local(
     except Exception as e:
         print_error(str(e))
         raise typer.Exit(1)
+
+
+@app.command("transcribe-deepinfra")
+def transcribe_deepinfra(
+    item_id: Optional[str] = typer.Argument(None, help="Single item id. Omit when using --format."),
+    format_id: Optional[str] = typer.Option(None, "--format", "-f", help="Pending items for this format, newest first"),
+    title_like: Optional[str] = typer.Option(None, "--title-like", help="SQL LIKE filter on title, e.g. '%POM S12E%'"),
+    max_hours: float = typer.Option(5.0, "--max-hours", help="With --format: stop after this many hours of audio"),
+    language: str = typer.Option("nl", "--language"),
+    diarize: bool = typer.Option(False, "--diarize/--no-diarize",
+                                 help="Speaker labels (free, but interleaves overlapping speech and labels drift per ~5 min)"),
+    replace: bool = typer.Option(False, "--replace", help="Remove existing fragments/entities first"),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Only list what would be transcribed"),
+    json_output: bool = typer.Option(False, "--json", "-j", help="Output as JSON"),
+):
+    """
+    Transcribe with NVIDIA Nemotron-3.5-Transcribe via DeepInfra (~$0.12/hour audio), stored in AssemblyAI format.
+
+    Requires DEEPINFRA_API_KEY. Audio > 55 min is split on silences and stitched back together.
+    """
+    from stemmy_cli.storage import deepinfra
+    from stemmy_cli.storage.whisperx_local import download_audio_to_file
+
+    if (item_id is None) == (format_id is None):
+        print_error("Provide exactly one of: ITEM_ID (argument) or --format FORMAT_ID")
+        raise typer.Exit(1)
+
+    adapter = SQLiteAdapter()
+    if item_id:
+        row = adapter.get_by_id("items", item_id)
+        if not row:
+            print_error(f"Item {item_id} not found")
+            raise typer.Exit(1)
+        queue = [row]
+    else:
+        rows = adapter.execute_raw(
+            """
+            SELECT id, title, audio_url, duration_seconds, duration
+            FROM items
+            WHERE format_id = ?
+              AND (transcript_status IS NULL OR transcript_status IN ('pending', ''))
+              AND (? IS NULL OR title LIKE ?)
+            ORDER BY datetime(published_at) DESC
+            """,
+            [format_id, title_like, title_like],
+        )
+        queue, total = [], 0.0
+        for r in rows:
+            h = float(r.get("duration_seconds") or r.get("duration") or 0) / 3600
+            if total + h > max_hours:
+                break
+            queue.append(r)
+            total += h
+        print_info(f"{len(queue)} items, ~{total:.1f} h audio, ~${total * 0.12:.2f}")
+
+    if dry_run:
+        output_result([{"id": r["id"], "title": r["title"]} for r in queue], json_output=json_output, title="Would transcribe")
+        return
+
+    results: List[Dict[str, Any]] = []
+    for row in queue:
+        iid, title, audio_url = row["id"], row.get("title", row["id"]), row.get("audio_url") or ""
+        if not audio_url:
+            results.append({"item_id": iid, "status": "skipped", "reason": "no audio_url"})
+            continue
+        if not replace and adapter.count("fragments", where={"item_id": iid}) > 0:
+            results.append({"item_id": iid, "status": "skipped", "reason": "has_fragments"})
+            continue
+        print_info(f"Transcribing: {title[:70]}…")
+        try:
+            with tempfile.TemporaryDirectory(prefix="stemmy_deepinfra_") as tmp:
+                path = download_audio_to_file(audio_url, tmp)
+                raw = deepinfra.transcribe_file(str(path), language=language, diarize=diarize)
+            td = deepinfra.to_assemblyai(raw, language=language, diarize=diarize)
+        except Exception as e:
+            print_error(f"{title[:60]}: {e}")
+            results.append({"item_id": iid, "status": "error", "error": str(e)[:200]})
+            continue
+
+        with adapter.write_transaction() as conn:
+            if replace:
+                _clear_item_transcript_rows(adapter, iid, connection=conn)
+            stats = _import_transcript_to_db(adapter, iid, audio_url, td, connection=conn)
+            update = {"transcript_status": "completed", "transcript_data": json.dumps(td)}
+            if not row.get("duration"):
+                update["duration"] = str(td["audio_duration"])
+            adapter.update("items", iid, update, connection=conn)
+        tr = td["transcriber"]
+        print_success(f"{stats['fragments_imported']} fragments, {len(td['words'])} words, "
+                      f"{len(tr['cuts_s']) + 1} chunk(s), ${tr['cost_usd']:.3f} — {title[:50]}")
+        results.append({"item_id": iid, "status": "completed", "cost_usd": tr["cost_usd"], **stats})
+
+    done = [r for r in results if r["status"] == "completed"]
+    print_info(f"Done: {len(done)}/{len(results)}, total ${sum(r['cost_usd'] for r in done):.2f}")
+    output_result(results, json_output=json_output, title="DeepInfra transcription results")
 
 
 @app.command()
