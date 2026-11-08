@@ -11,12 +11,13 @@ wordt op toonhoogte gezet en zingt mee in een koor dat de vragen van de hosts be
   IV   wolk      — alle ja's tegelijk, canon van zinnen eroverheen, abrupt einde
   coda           — 'Wat? Waar kijk ik naar? Ja.'
 
-    PYTHONPATH=src python -m supercut.pieces.jaja
+    PYTHONPATH=src python -m supercut.pieces.jaja [--alleen-ja]
 """
 
 from __future__ import annotations
 
 import pickle
+import sys
 from functools import lru_cache
 
 import numpy as np
@@ -207,6 +208,8 @@ def duck(voice: np.ndarray, depth_db: float = 10.0) -> np.ndarray:
 
 
 def main():
+    """--alleen-ja: zelfde partituur zonder stembus (geen zinnen, geen 'nee'), dus ook zonder ducking."""
+    alleen_ja = "--alleen-ja" in sys.argv
     OUT.mkdir(parents=True, exist_ok=True)
     ev = compose()
     ir = impulse_response(3.2, damp=5200)
@@ -214,12 +217,13 @@ def main():
     music = render([e for e in ev if e.meta.get("bus") != "voice"], tail=3.0, verb_ir=ir, verb_level=0.4)
     n = max(len(voice), len(music))
     voice, music = (np.pad(v, ((0, n - len(v)), (0, 0))) for v in (voice, music))
-    mix = voice * 1.4 + music * duck(voice)[:, None]
+    mix = music if alleen_ja else voice * 1.4 + music * duck(voice)[:, None]
     # harde stilte tussen wolk en coda
     i0, i1 = int((at(36) + 0.02) * SR), int((at(36, 1.5) - 0.02) * SR)
     mix[i0:i1] *= 0.0
-    m = master(mix, OUT / "jaja")
-    print(f"{OUT / 'jaja.mp3'}  {len(mix) / SR:.1f}s  I={m['input_i']} LUFS → -14")
+    name = "jaja_koor" if alleen_ja else "jaja"
+    m = master(mix, OUT / name)
+    print(f"{OUT / (name + '.mp3')}  {len(mix) / SR:.1f}s  I={m['input_i']} LUFS → -14")
 
 
 if __name__ == "__main__":
