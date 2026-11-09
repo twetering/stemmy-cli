@@ -4,8 +4,25 @@
     {
       "name": "dictionary",
       "runtimeExecutable": "/Users/tom/projects/stemmy_cli/venv/bin/python3",
-      "runtimeArgs": ["-m", "http.server", "7842", "--directory", "/Users/tom/projects/stemmy_cli/output/dictionary"],
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "7842",
+        "--directory",
+        "/Users/tom/projects/stemmy_cli/output/dictionary"
+      ],
       "port": 7842
+    },
+    {
+      "name": "keuring",
+      "runtimeExecutable": "/Users/tom/projects/stemmy_cli/venv/bin/python3",
+      "runtimeArgs": [
+        "-m",
+        "langsdelijn.keuring",
+        "--port",
+        "7846"
+      ],
+      "port": 7846
     }
   ]
 }

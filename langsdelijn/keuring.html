@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Langs de Lijn · keuring</title>
+<style>
+  :root {
+    --bg: #f4f1ea; --kaart: #fff; --tekst: #1d1d1b; --zacht: #6b6a65; --lijn: #e2ded4;
+    --oranje: #f26b1d; --goed: #1f8a4c; --af: #b8322a; --focus: #2c5bd8;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #151514; --kaart: #20201e; --tekst: #ecebe6; --zacht: #9a988f; --lijn: #34332f; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--tekst); font: 15px/1.45 -apple-system, system-ui, sans-serif; }
+  header { position: sticky; top: 0; z-index: 2; background: var(--bg); border-bottom: 1px solid var(--lijn);
+           padding: 12px 16px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  h1 { font-size: 17px; margin: 0 8px 0 0; }
+  h1 span { color: var(--oranje); }
+  .tabs button, select { font: inherit; border: 1px solid var(--lijn); background: var(--kaart); color: var(--tekst);
+           padding: 5px 10px; border-radius: 6px; cursor: pointer; }
+  .tabs button.aan { border-color: var(--oranje); color: var(--oranje); font-weight: 600; }
+  .teller { margin-left: auto; color: var(--zacht); font-variant-numeric: tabular-nums; }
+  .hulp { color: var(--zacht); font-size: 13px; padding: 8px 16px 0; }
+  kbd { border: 1px solid var(--lijn); border-radius: 4px; padding: 0 5px; font-size: 12px; background: var(--kaart); }
+  main { padding: 12px 16px 80px; max-width: 980px; margin: 0 auto; }
+  h2 { font-size: 14px; margin: 22px 0 8px; color: var(--zacht); font-weight: 600; letter-spacing: .02em; }
+  h2 b { color: var(--tekst); }
+  .kaart { background: var(--kaart); border: 1px solid var(--lijn); border-left: 4px solid var(--lijn);
+           border-radius: 8px; padding: 10px 12px; margin: 8px 0; display: grid; gap: 8px; }
+  .kaart.focus { outline: 2px solid var(--focus); outline-offset: 1px; }
+  .kaart.goed { border-left-color: var(--goed); }
+  .kaart.af { border-left-color: var(--af); opacity: .55; }
+  .kop { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; font-size: 13px; color: var(--zacht); }
+  .kop strong { color: var(--tekst); font-size: 14px; }
+  .tekst { font-size: 14px; }
+  .advies { padding: 0 6px; border-radius: 4px; }
+  .advies.ok { color: var(--goed); }
+  .advies.let { color: var(--af); font-weight: 600; }
+  audio { width: 100%; height: 34px; }
+  .acties { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .acties button { font: inherit; font-size: 13px; padding: 4px 10px; border-radius: 6px; cursor: pointer;
+                   border: 1px solid var(--lijn); background: transparent; color: var(--tekst); }
+  .acties button.goed.aan { background: var(--goed); border-color: var(--goed); color: #fff; }
+  .acties button.af.aan { background: var(--af); border-color: var(--af); color: #fff; }
+  .acties button.tag.aan { border-color: var(--oranje); color: var(--oranje); }
+  .acties input { font: inherit; font-size: 13px; padding: 4px 8px; border: 1px solid var(--lijn); border-radius: 6px;
+                  background: transparent; color: var(--tekst); min-width: 0; flex: 1 1 160px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Langs de Lijn <span>· keuring</span></h1>
+  <div class="tabs" id="tabs"></div>
+  <select id="filter">
+    <option value="alle">alles</option>
+    <option value="open">nog te keuren</option>
+    <option value="goed">goedgekeurd</option>
+    <option value="af">afgewezen</option>
+  </select>
+  <div class="teller" id="teller"></div>
+</header>
+<div class="hulp"><kbd>↑</kbd><kbd>↓</kbd> kiezen · <kbd>spatie</kbd> afspelen · <kbd>g</kbd> goed · <kbd>a</kbd> afwijzen ·
+  <kbd>1</kbd>–<kbd>5</kbd> tags · naam aanpassen = andere spreker</div>
+<main id="lijst"></main>
+
+<script>
+const TAGS = {
+  stem: ["rustig", "opgewonden", "schoon", "achtergrond", "andere spreker"],
+  jingle: ["tune intro", "tune kort", "goal-sting", "overgang", "reclame/nieuws"],
+  stadion: ["goal", "sfeer", "spreekkoor", "fluitconcert", "te veel stem"],
+  reclame: ["reclame", "nieuws", "zenderpromo", "bruikbaar", "geen reclame"],
+};
+let data, oordeel = {}, soort = "stem", focus = 0, kaarten = [];
+
+async function laad() {
+  data = await (await fetch("/api/data")).json();
+  oordeel = data.oordeel || {};
+  tekenTabs(); teken();
+}
+
+function tekenTabs() {
+  const el = document.getElementById("tabs"); el.innerHTML = "";
+  for (const s of ["stem", "jingle", "stadion", "reclame"]) {
+    const n = data.kandidaten.filter(k => k.soort === s).length;
+    const b = document.createElement("button");
+    b.textContent = `${s} (${n})`; b.className = s === soort ? "aan" : "";
+    b.onclick = () => { soort = s; focus = 0; tekenTabs(); teken(); };
+    el.appendChild(b);
+  }
+}
+
+function teken() {
+  const filter = document.getElementById("filter").value;
+  const lijst = document.getElementById("lijst"); lijst.innerHTML = "";
+  let items = data.kandidaten.filter(k => k.soort === soort);
+  if (soort === "reclame") items.sort((a, b) => (a.luister?.categorie || "").localeCompare(b.luister?.categorie || ""));
+  items = items.filter(k => {
+    const st = oordeel[k.id]?.status;
+    return filter === "alle" || (filter === "open" ? !st : st === filter);
+  });
+  const groep = k => k.soort === "jingle" ? "jingles" : k.soort === "reclame" ? `AI: ${k.luister?.categorie || "?"}` : `${k.naam || "onbekend"} · ${k.rol || ""} ${k.plaats ? "· " + k.plaats : ""} (${k.label})`;
+  let vorige = null; kaarten = [];
+  items.forEach(k => {
+    const g = groep(k);
+    if (g !== vorige) {
+      const h = document.createElement("h2");
+      const sp = k.soort === "reclame" ? null : data.sprekers[k.label];
+      h.innerHTML = `<b>${g}</b>` + (sp?.waarom ? ` — ${sp.waarom}` : "");
+      lijst.appendChild(h); vorige = g;
+    }
+    lijst.appendChild(kaart(k));
+  });
+  telling();
+  zetFocus(Math.min(focus, kaarten.length - 1));
+}
+
+function kaart(k) {
+  const o = oordeel[k.id] || {};
+  const d = document.createElement("div");
+  d.className = "kaart " + (o.status || "");
+  const min = Math.floor(k.start / 60), sec = Math.floor(k.start % 60).toString().padStart(2, "0");
+  d.innerHTML = `
+    <div class="kop"><strong>${k.id}</strong><span>${min}:${sec}</span>
+      <span>${(k.eind - k.start).toFixed(1)} s</span><span>energie ${k.energie} dB</span>${k.goal ? "<span>⚽ goal</span>" : ""}
+      ${k.advies ? `<span class="advies ${k.advies === "goed" ? "ok" : "let"}">advies: ${k.advies} · gelijkenis ${k.gelijkenis} · achtergrond ${k.ruis_db} dB</span>` : ""}</div>
+    ${k.tekst ? `<div class="tekst">${k.tekst}</div>` : ""}
+    ${k.luister?.omschrijving ? `<div class="kop">AI hoort: ${k.luister.omschrijving} · opwinding ${k.luister.opwinding ?? "?"}/3 · ${k.luister.achtergrond || ""}</div>` : ""}
+    <audio controls preload="none" src="knip/${k.bestand}"></audio>
+    <div class="acties"></div>`;
+  const acties = d.querySelector(".acties");
+  const knop = (txt, cls, fn) => { const b = document.createElement("button"); b.textContent = txt; b.className = cls; b.onclick = fn; acties.appendChild(b); return b; };
+  knop("✓ goed", "goed" + (o.status === "goed" ? " aan" : ""), () => zet(k, { status: o.status === "goed" ? null : "goed" }));
+  knop("✕ af", "af" + (o.status === "af" ? " aan" : ""), () => zet(k, { status: o.status === "af" ? null : "af" }));
+  TAGS[k.soort].forEach(t => knop(t, "tag" + ((o.tags || []).includes(t) ? " aan" : ""), () => togTag(k, t)));
+  const naam = document.createElement("input");
+  naam.placeholder = k.soort === "jingle" ? "notitie" : `naam (nu: ${k.naam || "?"})`;
+  naam.value = (k.soort === "jingle" ? o.notitie : o.naam) || "";
+  naam.onchange = () => zet(k, k.soort === "jingle" ? { notitie: naam.value } : { naam: naam.value });
+  naam.onkeydown = e => e.stopPropagation();
+  acties.appendChild(naam);
+  d.onclick = () => zetFocus(kaarten.indexOf(d));
+  d._k = k; kaarten.push(d);
+  return d;
+}
+
+async function zet(k, wijziging) {
+  const o = { ...(oordeel[k.id] || {}), ...wijziging, id: k.id };
+  oordeel[k.id] = o;
+  await fetch("/api/oordeel", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(o) });
+  const i = focus; teken(); zetFocus(i);
+}
+
+function togTag(k, t) {
+  const tags = new Set(oordeel[k.id]?.tags || []);
+  tags.has(t) ? tags.delete(t) : tags.add(t);
+  zet(k, { tags: [...tags] });
+}
+
+function zetFocus(i) {
+  if (i < 0 || !kaarten.length) return;
+  kaarten.forEach(c => c.classList.remove("focus"));
+  focus = i; kaarten[i].classList.add("focus");
+  kaarten[i].scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+
+function telling() {
+  const alle = data.kandidaten.filter(k => k.soort === soort);
+  const g = alle.filter(k => oordeel[k.id]?.status === "goed").length;
+  const a = alle.filter(k => oordeel[k.id]?.status === "af").length;
+  document.getElementById("teller").textContent = `${g} goed · ${a} af · ${alle.length - g - a} open`;
+}
+
+document.getElementById("filter").onchange = () => { focus = 0; teken(); };
+document.addEventListener("keydown", e => {
+  const c = kaarten[focus]; if (!c) return;
+  const audio = c.querySelector("audio");
+  if (e.key === "ArrowDown" || e.key === "j") { e.preventDefault(); audio.pause(); zetFocus(Math.min(focus + 1, kaarten.length - 1)); }
+  else if (e.key === "ArrowUp" || e.key === "k") { e.preventDefault(); audio.pause(); zetFocus(Math.max(focus - 1, 0)); }
+  else if (e.key === " ") { e.preventDefault(); audio.paused ? audio.play() : audio.pause(); }
+  else if (e.key === "g") { audio.pause(); zet(c._k, { status: "goed" }).then(() => zetFocus(Math.min(focus + 1, kaarten.length - 1))); }
+  else if (e.key === "a") { audio.pause(); zet(c._k, { status: "af" }).then(() => zetFocus(Math.min(focus + 1, kaarten.length - 1))); }
+  else if (/^[1-5]$/.test(e.key)) { const t = TAGS[c._k.soort][+e.key - 1]; if (t) togTag(c._k, t); }
+});
+laad();
+</script>
+</body>
+</html>

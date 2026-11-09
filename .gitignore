@@ -66,3 +66,13 @@ videos/
 
 # Supercut: woordindex en broncache (groot, lokaal te herbouwen)
 supercut/cache/
+
+# Langs de Lijn + stemmenbank: uitzendaudio, stemsamples, kindernamen, renders (nooit committen)
+data/stemmenbank/
+langsdelijn/cache/
+langsdelijn/bron/
+langsdelijn/oogst/
+langsdelijn/stemmen/
+langsdelijn/geluiden/
+langsdelijn/verslagen/
+output/langsdelijn/
