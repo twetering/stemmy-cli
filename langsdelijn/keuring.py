@@ -8,15 +8,12 @@ Leest langsdelijn/oogst/kandidaten.json, schrijft oordelen naar langsdelijn/oogs
 
 import argparse
 import json
-import time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 HIER = Path(__file__).resolve().parent
 OOGST = HIER / "oogst"
 KEURING = OOGST / "keuring.json"
-RENDERS = HIER.parent / "output" / "langsdelijn"
-BEOORDELING = RENDERS / "beoordelingen.json"
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -42,37 +39,6 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
-        elif self.path == "/renders":
-            body = (HIER / "renders.html").read_bytes()
-            self.send_response(200)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
-        elif self.path == "/api/renders":
-            beoordelingen = json.loads(BEOORDELING.read_text()) if BEOORDELING.exists() else {}
-            uit = []
-            for mp3 in sorted(RENDERS.glob("*.mp3"), key=lambda p: -p.stat().st_mtime):
-                script = mp3.with_suffix(".json")
-                jury = mp3.with_suffix(".jury.json")
-                uit.append({
-                    "naam": mp3.stem,
-                    "titel": json.loads(script.read_text()).get("titel") if script.exists() else "",
-                    "datum": time.strftime("%d-%m %H:%M", time.localtime(mp3.stat().st_mtime)),
-                    "jury": json.loads(jury.read_text()) if jury.exists() else None,
-                    "beoordeling": beoordelingen.get(mp3.stem),
-                })
-            self._json(uit)
-        elif self.path.startswith("/render/"):
-            pad = RENDERS / Path(self.path).name
-            if pad.suffix != ".mp3" or not pad.exists():
-                return self._json({"fout": "niet gevonden"}, 404)
-            body = pad.read_bytes()
-            self.send_response(200)
-            self.send_header("Content-Type", "audio/mpeg")
-            self.send_header("Content-Length", str(len(body)))
-            self.end_headers()
-            self.wfile.write(body)
         elif self.path == "/api/data":
             kand = json.loads((OOGST / "kandidaten.json").read_text())
             oordeel = json.loads(KEURING.read_text()) if KEURING.exists() else {}
@@ -82,12 +48,6 @@ class Handler(SimpleHTTPRequestHandler):
             super().do_GET()
 
     def do_POST(self):
-        if self.path == "/api/beoordeling":
-            data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-            alles = json.loads(BEOORDELING.read_text()) if BEOORDELING.exists() else {}
-            alles[data["naam"]] = {k: data.get(k) for k in ("cijfer", "opmerking")}
-            BEOORDELING.write_text(json.dumps(alles, indent=1, ensure_ascii=False))
-            return self._json({"ok": True})
         if self.path != "/api/oordeel":
             return self._json({"fout": "onbekend"}, 404)
         data = json.loads(self.rfile.read(int(self.headers["Content-Length"])))

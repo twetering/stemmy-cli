@@ -95,9 +95,11 @@ STIJLGIDS (uit de echte uitzending):
 {stijlgids}
 
 Regels:
-- {segmenten} programmasegmenten. Elk segment 1–2 korte zinnen (max ±25 woorden); presentatoren vaak maar 3–10 woorden.
-- Snel schakelen: nooit meer dan twee segmenten achter elkaar van dezelfde stem.
-- Een verslaggever blijft op zijn eigen locatie. Studio opent het programma en sluit af (stelling!).
+- {segmenten} programmasegmenten. Presentatoren kort (3–12 woorden). Verslaggevers krijgen ruimte: een blok van
+  2–3 zinnen (20–40 woorden), en mogen twee segmenten achter elkaar hebben. Laat elk voetbalfragment ademen
+  (10–20 s per verslaggeversblok) in plaats van hapsnap te wisselen. Totaal 90–120 seconden.
+- Een verslaggever blijft op zijn eigen locatie. Studio opent het programma warm en sfeervol ('Goedemorgen,
+  welkom bij Langs de Lijn…') en sluit af met de stelling plus één korte droge reactie. NIET 'Nieuwe stelling doen?'.
 - Sfeer-verdeling (dit is wat het goed laat klinken): ±70% 'rustig'; hooguit 2× 'kans', 2× 'spanning' en
   2× 'goal'. De Champions League-sfeer komt uit de geluidsmix, NIET uit de tekst: gewone droge radiotaal,
   geen 'het publiek kolkt' of 'zinderend'. Rustige presentatoren tegenover enthousiaste verslaggevers.
@@ -119,6 +121,8 @@ VERSLAG_EXTRA = """- Dit is een ECHT wedstrijdverslag van een jeugdteam; de paro
 - Houd de echte feiten uit het verslag aan (weer, wie scoorde, opvallende momenten). Verzin GEEN rollen,
   posities of handelingen van kinderen die niet in het verslag staan (bv. wie er keepte als dat er niet staat):
   zeg dan 'onze keeper' of 'de achterhoede'.
+- Is de uitslag niet ingevuld: noem geen eindstand en verzin geen tussenstanden die niet uit het verslag volgen
+  ('een paar mooie goals' mag; 'het staat één-twee' niet).
 {wedstrijd}"""
 
 NIEUWS_EXTRA = """- Begin met 1–2 segmenten van de nieuwslezer (stem '{stem}', locatie "nieuws", sfeer "rustig"): het nieuws
@@ -126,8 +130,10 @@ NIEUWS_EXTRA = """- Begin met 1–2 segmenten van de nieuwslezer (stem '{stem}',
   Daarna begint Langs de Lijn in de studio."""
 
 RECLAME_EXTRA = """- Zet precies één korte radiocommercial (1–2 segmenten, samen max 30 woorden) van de reclamestem (stem
-  '{stem}', locatie "reclame", sfeer "rustig") halverwege of vlak voor het slot: een verzonnen product dat bij
-  deze wedstrijd past{idee}. Echte STER-toon: belofte, één grappige wending, slogan, webadres."""
+  '{stem}', locatie "reclame", sfeer "rustig"): een verzonnen product dat bij deze wedstrijd past{idee}. Echte
+  STER-toon: belofte, één grappige wending, slogan, webadres.
+- Plek: alleen na een afgeronde studio-overdracht ('We gaan even naar de reclame' / 'Na de reclame…'), NOOIT
+  binnen twee segmenten na een goal. Na de reclame opent de studio opnieuw ('We zijn terug…')."""
 
 SCHEMA = {
     "type": "object",
@@ -162,7 +168,7 @@ def schrijf_script(onderwerp: str, woorden: int, extra: str = "") -> dict:
     berichten = [{"role": "user", "content": PROMPT.format(
         onderwerp=onderwerp, stemmen=stemmen, echt=echt, stijlgids=stijlgids, woorden=woorden, extra=extra,
         # Nieuws/reclame kosten ±15 s: dan het programma zelf korter, zodat het geheel ≤90 s blijft
-        segmenten="13–15" if ("nieuwslezer" in extra or "reclamestem" in extra) else "16–20")}]
+        segmenten="14–18")}]
     inkortrondes = 0
     for poging in range(5):
         r = requests.post(
@@ -206,6 +212,25 @@ def schrijf_script(onderwerp: str, woorden: int, extra: str = "") -> dict:
             s["sfeer"] = "rustig"
         if s.get("echt") not in ECHT:
             s["echt"] = ""
+    return orden(script)
+
+
+def orden(script: dict) -> dict:
+    """Vaste regels na het LLM: geen 'Nieuwe stelling doen?', en reclame niet vlak na een goal (dan ervoor het slot)."""
+    segs = [s for s in script["segmenten"] if "nieuwe stelling" not in s["tekst"].lower()]
+    rec = [i for i, s in enumerate(segs) if s["locatie"].lower() == "reclame"]
+    if rec:
+        a, b = rec[0], rec[-1] + 1
+        goal_kort_ervoor = any(segs[k]["sfeer"] == "goal" for k in range(max(a - 2, 0), a))
+        if goal_kort_ervoor:
+            blok, rest = segs[a:b], segs[:a] + segs[b:]
+            # Vóór het slotblok in de studio (de laatste aaneengesloten studio-segmenten)
+            k = len(rest)
+            while k > 0 and rest[k - 1]["locatie"].lower() == "studio":
+                k -= 1
+            segs = rest[:k] + blok + rest[k:]
+            console.print("  [yellow]reclame stond vlak na een goal[/] — verplaatst naar vóór het slot")
+    script["segmenten"] = segs
     return script
 
 
@@ -483,6 +508,36 @@ def _spreek(key: str, tekst: str, expressiveness: float, soort: str) -> np.ndarr
     return trim_stilte(laad(pad))
 
 
+_emb = None
+
+
+def stemvector(x: np.ndarray) -> np.ndarray:
+    """Sprekerembedding (pyannote) van audio op SR; model één keer geladen."""
+    global _emb
+    import torch
+    from scipy.signal import resample_poly
+    if _emb is None:
+        import warnings
+        warnings.filterwarnings("ignore")
+        from pyannote.audio import Inference, Model
+        _emb = Inference(Model.from_pretrained("pyannote/wespeaker-voxceleb-resnet34-LM",
+                                               token=os.environ.get("HF_API_KEY")), window="whole")
+    y = resample_poly(mono(x), 16000, SR).astype(np.float32)
+    v = _emb({"waveform": torch.from_numpy(y)[None], "sample_rate": 16000})
+    return v / np.linalg.norm(v)
+
+
+def beste_take(key: str, tekst: str, expressiveness: float, soort: str, n: int = 3) -> np.ndarray:
+    """Sleutelzinnen (opening, nieuws, goal): n takes, kies de take die het meest op de echte stem lijkt,
+    met een natuurlijk tempo. Deterministisch — gpt-audio bleek te grillig om takes te rangschikken."""
+    ref = stemvector(laad(ROOT / (STEMMEN[key].get("refs") or {}).get("kalm", STEMMEN[key]["bron"])))
+    woorden = max(len(tekst.split()), 1)
+    takes = [spreek(key, tekst, round(expressiveness + d, 2), soort) for d in (0.0, -0.25, 0.3)[:n]]
+    def score(x):
+        return float(stemvector(x) @ ref) - 0.05 * abs(woorden / (len(x) / SR) - 2.8)
+    return max(takes, key=score)
+
+
 def bewerk_stem(x: np.ndarray, studio: bool) -> np.ndarray:
     if studio:
         # Studio: vol, dichtbij, strak gecomprimeerd zoals een radiostudio-microfoonkanaal
@@ -536,17 +591,26 @@ def mix(script: dict) -> np.ndarray:
             soort, expr = "opbouw", max(expr, 2.4)
         return expr, tmp, soort
 
-    def render_stem(s: dict) -> np.ndarray:
+    eerste_studio = next((i for i, s in enumerate(segs) if s["locatie"].lower() == "studio" and not s.get("echt")), None)
+    sleutel = {i for i, s in enumerate(segs) if not s.get("echt")
+               and (i == eerste_studio or s["locatie"].lower() == "nieuws" or s["sfeer"] == "goal")}
+
+    def render_stem(i: int) -> np.ndarray:
+        s = segs[i]
         if s.get("echt"):
             return rms_norm(mat.echt(s["echt"]), -17)
         expr, tmp, soort = instelling(s)
-        return bewerk_stem(tempo(spreek(s["stem"], s["tekst"], expr, soort), tmp), not stadion(s))
+        if i in sleutel:
+            x = beste_take(s["stem"], s["tekst"], expr, soort)
+        else:
+            x = spreek(s["stem"], s["tekst"], expr, soort)
+        return bewerk_stem(tempo(x, tmp), not stadion(s))
 
     for s in segs:  # referenties eerst, zodat threads niet tegelijk dezelfde ref aanmaken
         if not s.get("echt"):
             referentie(s["stem"], instelling(s)[2])
     with ThreadPoolExecutor(6) as pool:
-        audio = list(pool.map(render_stem, segs))
+        audio = list(pool.map(render_stem, range(len(segs))))
     for i, s in enumerate(segs):
         console.print(f"  {i + 1:>2}. [cyan]{STEMMEN[s['stem']]['naam'][:16]:<16}[/] {s['locatie'][:14]:<14} "
                       f"{s['sfeer']:<11} {'[echt] ' if s.get('echt') else ''}{s['tekst'][:52]}")
@@ -568,8 +632,14 @@ def mix(script: dict) -> np.ndarray:
             starts[i] = t + int(0.12 * SR)
             t = starts[i] + len(audio[i])
             i += 1
-        stil.append((0, t + int(0.3 * SR)))
-        t += int(0.6 * SR)
+        # Echte nieuws-outro, daarna valt de Langs de Lijn-opening in
+        outro = mat.jingle("nieuws_uit.wav")
+        if outro is not None:
+            los.append((t + int(0.25 * SR), rms_norm(outro, -17)))
+            t = t + int(0.25 * SR) + len(outro) - int(0.35 * SR)
+        else:
+            t += int(0.6 * SR)
+        stil.append((0, t))
 
     opening_pos = t
     t = opening_pos + (len(opening) - int(0.22 * SR) if opening is not None else int(0.5 * SR))
@@ -582,23 +652,23 @@ def mix(script: dict) -> np.ndarray:
     for j in range(i, len(segs)):
         s = segs[j]
         if s["locatie"].lower() == "reclame":
-            # Reclameblok: STER-tune, reclamestem, terug met de korte Langs de Lijn-tune
+            # STER-blok zoals op de radio: STER-tune → direct de spot → overgangsping + Langs de Lijn-tune
             if vorige_loc.lower() != "reclame":
-                ster = mat.jingle("ster.wav")
+                ster = mat.jingle("ster_in.wav")
                 reclame_start = t + int(0.3 * SR)
                 if ster is not None:
                     los.append((reclame_start, rms_norm(ster, -17)))
-                    t = reclame_start + len(ster) - int(0.2 * SR)
+                    t = reclame_start + len(ster) - int(0.1 * SR)
                 else:
                     t = reclame_start
-            starts[j] = t + int(0.12 * SR)
+            starts[j] = t + int(0.05 * SR)
             t = starts[j] + len(audio[j])
             if j + 1 >= len(segs) or segs[j + 1]["locatie"].lower() != "reclame":
-                stil.append((reclame_start - int(0.2 * SR), t + int(0.25 * SR)))
-                terug = mat.jingle("jingle_3853.wav")
+                terug = mat.jingle("ster_uit.wav")
                 if terug is not None:
-                    los.append((t + int(0.3 * SR), rms_norm(terug, -15)))
-                    t = t + int(0.3 * SR) + len(terug) - int(0.3 * SR)
+                    los.append((t + int(0.15 * SR), rms_norm(terug, -16)))
+                    t = t + int(0.15 * SR) + len(terug) - int(0.3 * SR)
+                stil.append((reclame_start - int(0.2 * SR), t))
             vorige_loc = "reclame"
             continue
         studio = not stadion(s)
@@ -797,7 +867,7 @@ def main():
     p.add_argument("--verslag", type=Path, help="alleen een verslagtekst (zonder formulier)")
     p.add_argument("--team", default="het team", help="teamnaam bij --verslag, bv. 'SVMM JO8-2'")
     p.add_argument("--script", type=Path, help="bestaand script-JSON opnieuw mixen")
-    p.add_argument("--woorden", type=int, default=190, help="lengte; ±190 woorden ≈ 75 s")
+    p.add_argument("--woorden", type=int, default=190, help="lengte; ±190 woorden ≈ 75 s (bij --wedstrijd 250 ≈ 110 s)")
     p.add_argument("--naam", help="bestandsnaam (standaard: uit titel)")
     p.add_argument("--decor", choices=["stadion", "sportpark"], help="achtergrond (standaard: stadion — ook een JO8-wedstrijd verdient een avond onder de lichten)")
     args = p.parse_args()
@@ -813,7 +883,7 @@ def main():
         else:
             onderwerp, extra = args.thema, ""
         console.print(f"[bold]Script schrijven[/] ({MODEL_LLM})…")
-        woorden = args.woorden if args.woorden != 190 or not args.wedstrijd else 160
+        woorden = args.woorden if args.woorden != 190 or not args.wedstrijd else 250
         script = schrijf_script(onderwerp, woorden, extra)
         script["onderwerp"] = onderwerp
         script["decor"] = args.decor or "stadion"
