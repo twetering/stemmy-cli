@@ -5,7 +5,7 @@ Kopieer naar langsdelijn/verslagen/<datum>_<tegenstander>.md, vul in, en draai:
 Lege velden mogen; alleen 'team' en het verslag zijn nodig. Alles na '## Verslag' is vrije tekst.
 -->
 team: SVMM
-club: SV Maarn-Maarsbergen — zwart-wit tenue, sportpark in Maarn
+club: SV Maarn-Maarsbergen — zwart-wit tenue, thuis in het stadion in Maarn
 tegenstander:
 thuis of uit:
 datum:

@@ -20,7 +20,7 @@ DOEL = HIER / "geluiden" / "echt"
 FRAGMENTEN = {
     "mooie_goal": (15965.0, "Hedwiges Maduro (analist, studio)", "droge waardering direct na een goal"),
     "nee": (6465.8, "Richard van der Maden (verslaggever)", "kreet bij een gemiste kans of tegenvaller"),
-    "geen_tijd": (16487.9, "Hugo Borst (presentator)", "afkappen: 'Nee, daar hebben we geen tijd voor. Ja, daar hebben we echt geen tijd voor.'"),
+    "geen_tijd": (16487.9, "Hugo Borst (presentator)", "alleen om een afdwaling of flauwe grap van de ANDERE presentator droog af te kappen; nooit na een verslag over kinderen (klinkt als wegwuiven)"),
     "ja_he": (11333.5, "Henry Schut (presentator)", "instemmend, na iets moois of grappigs"),
     "ja_zeker": (466.8, "Hugo Borst (presentator)", "instemmend antwoord"),
 }
