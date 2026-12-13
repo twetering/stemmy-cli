@@ -26,7 +26,7 @@ from pathlib import Path
 
 import requests
 
-from . import debatdirect
+from . import debatdirect, gehoord
 
 DATA = Path(__file__).resolve().parent / "data"
 CLIPS = DATA / "clips"
@@ -91,21 +91,96 @@ def schat_offset(tekst: str, woord: str) -> float | None:
     return None
 
 
-def stt_woorden(audio: bytes, rang: int = 0, klaar: threading.Event | None = None) -> list[dict]:
+# ── verstaan: ElevenLabs Scribe (precies, snel), met Nemotron via DeepInfra als terugval ──
+# Valt ElevenLabs uit (tegoed op, sleutel weg, storing), dan gaat alles tien minuten via DeepInfra
+# zonder het eerst weer bij ElevenLabs te proberen. KAMER_STT=deepinfra zet DeepInfra vast voorop.
+NEMOTRON = "https://api.deepinfra.com/v1/inference/nvidia/NVIDIA-Nemotron-3.5-Transcribe-30B-A4B"
+_eleven_uit_tot = 0.0
+
+
+def eleven_bruikbaar() -> bool:
+    return (os.environ.get("KAMER_STT") != "deepinfra" and bool(os.environ.get("ELEVENLABS_API_KEY"))
+            and time.time() > _eleven_uit_tot)
+
+
+def eleven_kapot(r: requests.Response | None = None, minuten: float = 10):
+    """Na een quota- of sleutelfout ElevenLabs een poos overslaan."""
+    global _eleven_uit_tot
+    _eleven_uit_tot = time.time() + minuten * 60
+    print(f"  ⚠ ElevenLabs {r.status_code if r is not None else ''}: {minuten:g} min via DeepInfra", flush=True)
+
+
+def nemotron(audio: bytes, naam: str = "w.wav", mime: str = "audio/wav") -> dict:
+    """{'text', 'words': [{text, start, end, type}]} in seconden, zoals Scribe het geeft."""
+    for poging in range(3):
+        r = _http.post(NEMOTRON, headers={"Authorization": f"bearer {os.environ['DEEPINFRA_API_KEY']}"},
+                       data={"language": "nl", "chunk_level": "word"}, files={"audio": (naam, audio, mime)}, timeout=60)
+        if r.status_code < 500 and r.status_code != 429:
+            break
+        time.sleep(1 + poging * 2)
+    r.raise_for_status()
+    j = r.json()
+    woorden, vorige = [], None
+    for w in j.get("words") or []:
+        t = (w.get("word") or "").strip()
+        if not t:
+            continue
+        # Nemotron herhaalt soms een woord met overlappende tijden: één keer is genoeg
+        if vorige and norm(t) == norm(vorige["text"]) and w["start"] < vorige["end"]:
+            continue
+        vorige = dict(text=t, start=float(w["start"]), end=float(w["end"]), type="word")
+        woorden.append(vorige)
+    return dict(text=j.get("text") or " ".join(w["text"] for w in woorden), words=woorden)
+
+
+def _scribe(audio: bytes, naam: str, mime: str, rang: int, woorden: bool, klaar=None):
     for poging in range(3):
         with _stt_poort(rang):
             if klaar is not None and klaar.is_set():
-                return []                  # woord al gevonden in een ander stuk
+                return None
             r = _http.post("https://api.elevenlabs.io/v1/speech-to-text",
                            headers={"xi-api-key": os.environ["ELEVENLABS_API_KEY"]},
-                           data={"model_id": "scribe_v2", "language_code": "nld",
-                                 "tag_audio_events": "false", "timestamps_granularity": "word"},
-                           files={"file": ("w.wav", audio, "audio/wav")}, timeout=30)
+                           data={"model_id": "scribe_v2", "language_code": "nld", "tag_audio_events": "false",
+                                 **({"timestamps_granularity": "word"} if woorden else {})},
+                           files={"file": (naam, audio, mime)}, timeout=30)
         if r.status_code != 429:
             break
         time.sleep(0.3 + poging * 0.5)
+    if r.status_code in (401, 402, 403) or "quota" in r.text[:300].lower():
+        eleven_kapot(r)
+        return False
     r.raise_for_status()
-    return [w for w in r.json().get("words", []) if w.get("type") == "word"]
+    return r.json()
+
+
+def verstaan(audio: bytes, naam: str = "w.wav", mime: str = "audio/wav", rang: int = 0,
+             klaar: threading.Event | None = None, voorkeur: str = "eleven") -> dict:
+    """Tekst en woorden. voorkeur='deepinfra' voor oogstwerk: dat is goedkoper en precies genoeg voor zinnen."""
+    if voorkeur == "eleven" and eleven_bruikbaar():
+        try:
+            j = _scribe(audio, naam, mime, rang, True, klaar)
+            if j is None:
+                return dict(text="", words=[])
+            if j is not False:
+                return dict(text=j.get("text", ""), words=[w for w in j.get("words", []) if w.get("type") == "word"])
+        except requests.RequestException as e:
+            if not os.environ.get("DEEPINFRA_API_KEY"):
+                raise
+            print(f"  ⚠ ElevenLabs: {e}; dan DeepInfra", flush=True)
+    if not os.environ.get("DEEPINFRA_API_KEY"):
+        if voorkeur != "eleven" and eleven_bruikbaar():
+            return verstaan(audio, naam, mime, rang, klaar, "eleven")
+        raise RuntimeError("geen werkende STT (ElevenLabs uit, geen DEEPINFRA_API_KEY)")
+    try:
+        return nemotron(audio, naam, mime)
+    except requests.RequestException:
+        if voorkeur != "eleven" and eleven_bruikbaar():
+            return verstaan(audio, naam, mime, rang, klaar, "eleven")
+        raise
+
+
+def stt_woorden(audio: bytes, rang: int = 0, klaar: threading.Event | None = None) -> list[dict]:
+    return verstaan(audio, rang=rang, klaar=klaar)["words"]
 
 
 def _stukken(wav: Path, lengte: float = STUK, overlap: float = 2.5) -> list[tuple[float, bytes]]:
@@ -176,6 +251,66 @@ def vind(woorden: list[dict], woord: str, rond: float | None, alleen_exact: bool
     return (t[2], t[3]) if alleen_exact else (t[0] == 0, t[2], t[3])
 
 
+# ── waar valt het woord: liefst uit het transcript (seconde-precies), anders de minuut uit de zoektreffer ──
+_tr_rij: set[str] = set()
+_tr_werk = ThreadPoolExecutor(1)
+
+
+def _haal_transcript(debat: str):
+    try:
+        gehoord.transcript(debat)
+    except Exception as e:
+        print(f"  ⚠ transcript {debat}: {e}", flush=True)
+    finally:
+        _tr_rij.discard(debat)
+
+
+def precies(treffer: dict, woord: str, wachten: bool = False):
+    """
+    (begin van het fragment, geschatte seconde van het woord daarin, onzekerheid in s) uit het transcript;
+    None als het transcript er (nog) niet is. Zonder `wachten` wordt het op de achtergrond opgehaald,
+    zodat de volgende clip uit hetzelfde debat wel goedkoop is.
+    """
+    debat = treffer.get("debat")
+    if not debat:
+        return None
+    d = gehoord.transcript_in_cache(debat)
+    if d is None:
+        if wachten:
+            try:
+                d = gehoord.transcript(debat)
+            except Exception as e:
+                print(f"  ⚠ transcript {debat}: {e}", flush=True)
+                return None
+        else:
+            if debat not in _tr_rij:
+                _tr_rij.add(debat); _tr_werk.submit(_haal_transcript, debat)
+            return None
+    f = d["fragmenten"].get(str(treffer.get("fragment")))
+    if not f:
+        return None
+    begin = datetime.fromisoformat(f["t"])
+    duur = (datetime.fromisoformat(f["eind"]) - begin).total_seconds() if f.get("eind") else None
+    vol, stuk = norm(f["tekst"]), norm(treffer.get("tekst") or "")
+    basis = vol.find(stuk[:80]) if stuk else -1
+    i = -1
+    if basis >= 0:
+        j = f" {stuk} ".find(f" {norm(woord)} ")
+        i = basis + max(0, j) if j >= 0 else -1
+    if i < 0:
+        j = f" {vol} ".find(f" {norm(woord)} ")
+        i = j if j >= 0 else None
+    if i is None:
+        return None
+    if duur and 0 < duur < 900 and len(vol) > 20:
+        sch = i / len(vol) * duur                       # spreektempo van dít fragment
+        onzeker = 4 + .06 * sch
+    else:
+        sch = len(vol[:i].split()) / WOORDEN_PER_S
+        onzeker = 5 + .12 * sch
+    return begin, sch, onzeker
+
+
 def clip(treffer: dict, woord: str) -> dict | None:
     """
     treffer: {fragment, moment (ISO), titel, tekst, ...}. Geeft {pad, duur, ...} of None.
@@ -190,10 +325,15 @@ def clip(treffer: dict, woord: str) -> dict | None:
     zaal = debatdirect.zaal(moment, treffer.get("titel", ""))
     resultaat, definitief = None, False
     if zaal:
-        schatting = schat_offset(treffer.get("tekst", ""), woord) or 0.0
-        precisie = treffer.get("precisie", 1)     # 1 = seconden, 60 = alleen de minuut
-        vensters = [(schatting - 4, schatting + 4)] if precisie == 1 else []
-        vensters.append((-3, schatting + 4 + precisie))
+        pr = precies(treffer, woord)
+        if pr:                                  # seconde-precies: twee smalle vensters, samen hooguit ~25 s audio
+            moment, schatting, onz = pr
+            vensters = [(schatting - min(onz, 6), schatting + min(onz, 6)), (schatting - 2.5 * onz, schatting + 2.5 * onz)]
+        else:
+            schatting = schat_offset(treffer.get("tekst", ""), woord) or 0.0
+            precisie = treffer.get("precisie", 1)     # 1 = seconden, 60 = alleen de minuut
+            vensters = [(schatting - 4, schatting + 4)] if precisie == 1 else []
+            vensters.append((-3, schatting + 4 + precisie))
         with tempfile.TemporaryDirectory(prefix="kamer_") as tmp:
             for a, b in vensters:
                 van, tot = moment + timedelta(seconds=a), moment + timedelta(seconds=b)

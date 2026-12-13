@@ -281,3 +281,73 @@ def zoek(woord: str, limit: int = 20) -> dict:
     ZOEKCACHE.mkdir(parents=True, exist_ok=True)
     pad.write_text(json.dumps(result, ensure_ascii=False))
     return result
+
+
+# ── transcripten: exacte begintijd en volledige tekst per fragment ───────
+# De zoekresultaten geven alleen de minuut; het transcript geeft de seconde én het volgende
+# fragment. Daarmee weet de knipper tot op een paar seconden waar een woord valt, en hoeft er
+# maar ~12 s audio naar de STT in plaats van ~70 s.
+
+TRANSCRIPTEN = DATA / "transcript"
+_KOP_DEBAT = re.compile(r"· (\d\d-\d\d-\d{4}) \d\d:\d\d · (\w+)")
+_FRAG = re.compile(r"^\[(\d\d):(\d\d):(\d\d)\] (.+?) — https://gehoord\.de/beraadslagingen/\d+\?segment=(\d+)\s*$")
+_tr_lock: dict[str, threading.Lock] = {}
+
+
+def _tr_pad(debat: str) -> Path:
+    return TRANSCRIPTEN / f"{re.sub(r'[^0-9A-Za-z-]', '', str(debat))}.json"
+
+
+def transcript_in_cache(debat: str) -> dict | None:
+    p = _tr_pad(debat)
+    if not p.exists():
+        return None
+    d = json.loads(p.read_text())
+    if d.get("klaar") or time.time() - p.stat().st_mtime < 1800:     # lopend debat: na een half uur opnieuw
+        return d
+    return None
+
+
+def transcript(debat: str) -> dict:
+    """{'klaar': bool, 'fragmenten': {segment: {t (iso), eind (iso|None), spreker, tekst}}}, gecachet op schijf."""
+    from datetime import datetime, timedelta
+    from zoneinfo import ZoneInfo
+    if (d := transcript_in_cache(debat)) is not None:
+        return d
+    with _tr_lock.setdefault(str(debat), threading.Lock()):
+        if (d := transcript_in_cache(debat)) is not None:
+            return d
+        NL = ZoneInfo("Europe/Amsterdam")
+        frags, dag, vorige, offset, klaar = [], None, None, 0, False
+        for _ in range(40):
+            t = tekst(tool("get_transcript", debate_id=int(debat) if str(debat).isdigit() else debat,
+                           offset=offset, max_chars=100000))
+            if dag is None:
+                m = _KOP_DEBAT.search(t)
+                if not m:
+                    raise RuntimeError(f"transcript {debat}: geen datum")
+                dag, klaar = datetime.strptime(m[1], "%d-%m-%Y").replace(tzinfo=NL), m[2] == "afgelopen"
+            cur = None
+            for regel in t.splitlines():
+                if m := _FRAG.match(regel):
+                    tijd = dag.replace(hour=int(m[1]), minute=int(m[2]), second=int(m[3]))
+                    if vorige and tijd < vorige - timedelta(hours=6):      # over middernacht
+                        dag += timedelta(days=1); tijd += timedelta(days=1)
+                    vorige = tijd
+                    cur = dict(seg=m[5], t=tijd, spreker=m[4], tekst=[])
+                    frags.append(cur)
+                elif cur is not None and regel.strip() and not regel.startswith("— Vervolg"):
+                    cur["tekst"].append(regel.strip())
+            v = re.search(r"— Vervolg.*?offset=(\d+)", t)
+            if not v:
+                break
+            offset = int(v[1])
+        uit = {}
+        for i, f in enumerate(frags):
+            eind = frags[i + 1]["t"] if i + 1 < len(frags) else None
+            uit[f["seg"]] = dict(t=f["t"].isoformat(), eind=eind.isoformat() if eind else None,
+                                 spreker=f["spreker"], tekst=" ".join(f["tekst"]))
+        d = dict(klaar=klaar, fragmenten=uit)
+        TRANSCRIPTEN.mkdir(parents=True, exist_ok=True)
+        _tr_pad(debat).write_text(json.dumps(d, ensure_ascii=False))
+        return d

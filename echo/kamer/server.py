@@ -44,6 +44,7 @@ from zoneinfo import ZoneInfo
 import requests
 
 from . import gehoord, knip
+from .vlag import LR
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
@@ -206,8 +207,12 @@ def schoon(tekst: str) -> str:
 
 def sleutel_live() -> str:
     """Een sleutel voor één live-verstaan-sessie in de browser (15 min geldig, één keer bruikbaar)."""
+    if not knip.eleven_bruikbaar():
+        raise LookupError("live verstaan staat uit")
     r = requests.post("https://api.elevenlabs.io/v1/single-use-token/realtime_scribe",
                       headers={"xi-api-key": os.environ["ELEVENLABS_API_KEY"]}, timeout=8)
+    if r.status_code in (401, 402, 403):
+        knip.eleven_kapot(r)
     r.raise_for_status()
     return r.json()["token"]
 
@@ -292,6 +297,13 @@ def voorzitter() -> dict:
     return _voorzitter
 
 
+ZINNEN = knip.DATA / "zinnen.json"          # zie zinnen.py: hele zinnen per soort
+VLAG = knip.DATA / "vlag.json"              # zie vlag.py: woordparen, zinnen van links en rechts
+GEVOEL = knip.DATA / "vr_gevoel.json"      # zie vr_gevoel.py: hoe iets gezegd is, per uitspraak
+POLEN = ["kwaad", "grof", "spot", "grappig", "geraakt", "plechtig", "ontwijkend", "stellig"]
+TAFEL = HERE.parent / "tafel"                # De Tafel: de podcast-versie (pakket en clips gebouwd op de Mac)
+
+
 def vr_pakket() -> bytes:
     """
     Alles voor de VR-versie in één JSON: de stemmen (clip-id, spreker, debat, context), de vaste
@@ -302,13 +314,24 @@ def vr_pakket() -> bytes:
     with _pakket_lock:
         if not vp.BASIS.exists() or time.time() - vp.BASIS.stat().st_mtime > 3600:
             vp.basis()
-        bronnen = [vp.BASIS, vp.RUIMTE, HERE / "probeer.txt"]
+        bronnen = [vp.BASIS, vp.RUIMTE, GEVOEL, HERE / "probeer.txt", ZINNEN, VLAG]
         t = max(p.stat().st_mtime for p in bronnen if p.exists())
         if _pakket["data"] and t <= _pakket["t"] and len(_voorzitter) == len(VOORZITTER):
             return _pakket["data"]
         basis = json.loads(vp.BASIS.read_text())
         ruimte = json.loads(vp.RUIMTE.read_text()) if vp.RUIMTE.exists() else {}
+        gevoel = json.loads(GEVOEL.read_text()) if GEVOEL.exists() else {}
         stemmen = {i["id"]: {k: v for k, v in i.items() if k != "id"} for i in basis}
+        # hele zinnen (zinnen.py) en de zinnen van Vlag: ook stemmen, maar met een soort en een partij
+        zinnen = json.loads(ZINNEN.read_text()) if ZINNEN.exists() else {"soorten": [], "items": []}
+        for z in zinnen["items"]:
+            stemmen[z["id"]] = dict(woord=z["zin"], tekst=z["zin"], soort=z["soort"], spreker=z["spreker"], titel=z["titel"],
+                                    moment=z["moment"], link=z["link"], duur=z["duur"])
+        vlag = json.loads(VLAG.read_text()) if VLAG.exists() else {"paren": [], "clips": []}
+        for c in vlag["clips"]:
+            stemmen["v" + c["id"]] = dict(woord=c["woord"], tekst=c["tekst"], spreker=f"{c['naam']} ({c['partij']})",
+                                          titel=c["titel"], moment=c["moment"], link=c["link"], duur=c["duur"],
+                                          w0=c["w0"], w1=c["w1"], vlag=True)
         per_woord: dict[str, list[str]] = defaultdict(list)
         for i in basis:
             per_woord[i["woord"].lower()].append(i["id"])
@@ -323,7 +346,9 @@ def vr_pakket() -> bytes:
         vz = {k: dict(woord=v["woord"], stemmen=[s["id"] for s in v["stemmen"] if s["id"] in stemmen])
               for k, v in _voorzitter.items()}
         _pakket.update(t=t, data=json.dumps(dict(versie=int(t), voorbeelden=voorbeelden, voorzitter=vz,
-                                                 stemmen=stemmen, ruimte=ruimte), ensure_ascii=False).encode())
+                                                 stemmen=stemmen, ruimte=ruimte, zinsoorten=zinnen["soorten"],
+                                                 vlag=dict(paren=vlag["paren"]), lr=LR,
+                                                 polen=POLEN, gevoel={k: v for k, v in gevoel.items() if k in stemmen}), ensure_ascii=False).encode())
         return _pakket["data"]
 
 
@@ -371,12 +396,7 @@ def voorverwarmen(pad: Path, pauze: float = 6.0):
 
 def stt(audio: bytes, mime: str) -> str:
     ext = {"audio/webm": "webm", "audio/ogg": "ogg", "audio/mp4": "m4a", "audio/wav": "wav"}.get(mime.split(";")[0], "webm")
-    r = requests.post("https://api.elevenlabs.io/v1/speech-to-text",
-                      headers={"xi-api-key": os.environ["ELEVENLABS_API_KEY"]},
-                      data={"model_id": "scribe_v2", "language_code": "nld", "tag_audio_events": "false"},
-                      files={"file": (f"roep.{ext}", audio, mime)}, timeout=20)
-    r.raise_for_status()
-    return r.json().get("text", "").strip()
+    return knip.verstaan(audio, f"roep.{ext}", mime.split(";")[0])["text"].strip()
 
 
 _VULWOORDEN = set("eh uh euh ehm uhm hm nou ja zo".split())
@@ -502,9 +522,37 @@ class H(BaseHTTPRequestHandler):
                 cache = "no-cache" if bestand.suffix in (".html", ".js") and "lib/" not in rel else "max-age=86400"
                 return self._send(200, bestand.read_bytes(), VR_SOORTEN[bestand.suffix], {"Cache-Control": cache})
             return self._send(404, {})
+        if u.path in ("/tafel", "/tafel/"):
+            if u.path == "/tafel":
+                return self._send(302, b"", "text/plain", {"Location": "/tafel/"})
+            return self._send(200, (TAFEL / "index.html").read_bytes(), "text/html; charset=utf-8", {"Cache-Control": "no-cache"})
+        if p in ("/tafel/tafel.js", "/tafel/sw.js"):
+            return self._send(200, (TAFEL / p.rsplit("/", 1)[1]).read_bytes(), "text/javascript; charset=utf-8",
+                              {"Cache-Control": "no-cache"})
+        if p == "/tafel/pakket.json":
+            f = TAFEL / "data" / "pakket.json"
+            return self._send(200, f.read_bytes(), "application/json", {"Cache-Control": "no-cache"}) if f.exists() else self._send(404, {})
+        if re.fullmatch(r"/tafel/clip/t\d+", p):
+            f = TAFEL / "data" / "clips" / f"{p.rsplit('/', 1)[1]}.mp3"
+            return self._send(200, f.read_bytes(), "audio/mpeg", {"Cache-Control": "max-age=31536000"}) if f.exists() else self._send(404, {})
+        if u.path in ("/vlag", "/vlag/", "/kamer/vlag"):
+            return self._send(302, b"", "text/plain", {"Location": "/kamer/vlag/"})
+        if u.path == "/kamer/vlag/":
+            return self._send(200, (HERE / "vlag" / "index.html").read_bytes(), "text/html; charset=utf-8", {"Cache-Control": "no-cache"})
+        if p == "/kamer/vlag/vlag.json":
+            f = knip.DATA / "vlag.json"
+            return self._send(200, f.read_bytes(), "application/json", {"Cache-Control": "no-cache"}) if f.exists() else self._send(404, {})
+        if re.fullmatch(r"/kamer/vlag/clip/[0-9a-f]{16}", p):
+            f = knip.DATA / "vlag" / f"{p.rsplit('/', 1)[1]}.mp3"
+            return self._send(200, f.read_bytes(), "audio/mpeg", {"Cache-Control": "max-age=31536000"}) if f.exists() else self._send(404, {})
         if p == "/kamer/werker.js":
             return self._send(200, (HERE / "werker.js").read_bytes(), "text/javascript; charset=utf-8",
                               {"Cache-Control": "max-age=3600"})
+        if re.fullmatch(r"/kamer/clip/v[0-9a-f]{16}", p):          # zinnen van Vlag (eigen map)
+            mp3 = knip.DATA / "vlag" / f"{p[-16:]}.mp3"
+            if mp3.exists():
+                return self._send(200, mp3.read_bytes(), "audio/mpeg", {"Cache-Control": "max-age=31536000"})
+            return self._send(404, {})
         if p.startswith("/kamer/clip/"):
             k = re.sub(r"[^0-9a-f]", "", p.rsplit("/", 1)[1])
             mp3 = knip.CLIPS / f"{k}.mp3"
@@ -531,9 +579,9 @@ class H(BaseHTTPRequestHandler):
                 return self._send(429, {"fout": "even op adem komen"})
             try:
                 return self._send(200, {"token": sleutel_live()})
-            except Exception as e:
-                return self._send(502, {"fout": f"geen sleutel: {e}"[:160]})
-        if pad != "/kamer/roep":
+            except Exception as e:      # de browser neemt dan zelf op en stuurt het naar /kamer/verstaan
+                return self._send(503, {"fout": f"geen sleutel: {e}"[:160], "lokaal": True})
+        if pad not in ("/kamer/roep", "/kamer/verstaan"):
             return self._send(404, {})
         lengte = int(self.headers.get("Content-Length") or 0)
         soort = self.headers.get("Content-Type", "")
@@ -549,6 +597,8 @@ class H(BaseHTTPRequestHandler):
             zin = stt(body, self.headers.get("Content-Type", "audio/webm"))
         except Exception as e:
             return self._send(502, {"fout": f"verstaan mislukt: {e}"[:200]})
+        if pad == "/kamer/verstaan":         # alleen verstaan (terugval als live verstaan niet werkt)
+            return self._send(200, {"tekst": zin, "timing": {"verstaan": round(time.time() - t0, 2)}})
         woord = schoon(wat_je_riep(zin))
         print(f"  verstaan (upload): {schoon(zin)!r} → {woord!r}", flush=True)
         if not woord:

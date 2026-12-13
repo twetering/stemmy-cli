@@ -1,135 +1,31 @@
 // ECHOKAMER VR — de Tweede Kamer, met je oren eerst.
 //
 // Drie modi in één zaal van lijnen die alleen oplichten waar geluid ze raakt (echolocatie):
-//   katheder  je staat achter het spreekgestoelte; de Kamer antwoordt vanaf 150 zetels om je heen
-//   archief   een ruimte van uitspraken (embedding → 3D), je loopt van thema naar thema
+//   katheder  je staat achter het spreekgestoelte; druk op de spreekknop, de Kamer antwoordt vanaf 150 zetels
+//   archief   alle uitspraken als sterren; drie ordeningen: onderwerp, gevoel (hoe iets gezegd is), tijd
 //   gehoor    donker; de hele Kamer praat door elkaar en je zoekt één stem met je hoofd
 //
-// Geluid: Web Audio met HRTF-panners (binauraal), de luisteraar volgt je hoofd elke frame.
-// Alles wat geen eigen stem nodig heeft, werkt offline (service worker + pakket.json).
-import * as THREE from "/kamer/vr/lib/three.module.js";
+// De motor (geluid, panelen, bediening, eigen stem) staat in kern.js; die deelt het met De Tafel.
+import {
+  THREE, $, klok, wacht, kies, schud, datum, kaal, V, scene, camera, rig, renderer, U, puls, lijnMateriaal, lijnen,
+  poly, cirkel, doos, stippenMateriaal, tekstVlak, schrijf, kijkNaar, actief, audio, laad, zetPanner, speel, stilte,
+  klank, Paneel, rij, menu, toonMenu, verbergMenu, hintTekst, toonHints, naam, naamStijl, verbergNamen, groot, zegGroot,
+  kaart, toonKaart, knoppen3d, invoer, tril, plaats, kijkOmlaag, bril, uitBril, stem, micAan, micAlsToegestaan,
+  kanSpreken, begSpreken, eindSpreken, micNiveau, voorJe, hoofd, controllers,
+} from "/kamer/vr/kern.js";
+import * as kern from "/kamer/vr/kern.js";
 
-const $ = id => document.getElementById(id);
-const klok = () => performance.now() / 1000;
-const wacht = ms => new Promise(r => setTimeout(r, ms));
-const kies = a => a[Math.floor(Math.random() * a.length)];
-const schud = a => [...a].sort(() => Math.random() - .5);
-const datum = iso => new Date(iso).toLocaleDateString("nl-NL", { day: "numeric", month: "long", year: "numeric" });
-const kaal = naam => (naam || "onbekende spreker").replace(/\s*\(.*$/, "");
-
-let pakket = null, ac = null, modus = null, bezig = 0;    // bezig: rondenummer; een nieuwe actie laat oude lussen afhaken
+let pakket = null, modus = null, bezig = 0;    // bezig: rondenummer; een nieuwe actie laat oude lussen afhaken
 const stemmen = () => pakket.stemmen;
+const _p = V(), _q = new THREE.Quaternion(), _f = V(), _u = V();
 
 // ═════════════════════════════════════════════════════════════════════
-//  scène
+//  de zaal: hoefijzer, kabinet, voorzitter, katheder met microfoon, tribune
 // ═════════════════════════════════════════════════════════════════════
-const canvas = $("zaal");
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-renderer.setSize(innerWidth, innerHeight);
-renderer.xr.enabled = true;
-renderer.xr.setReferenceSpaceType("local-floor");
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x050506);
-const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, .05, 300);
-camera.position.set(0, 1.6, 0);
-const rig = new THREE.Group(); rig.add(camera); scene.add(rig);
-addEventListener("resize", () => {
-  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
-  renderer.setSize(innerWidth, innerHeight);
-});
-
-// ── echolocatie: elke klank zendt een golf uit die de lijnen even laat oplichten ──
-const N_PULS = 24;
-const U = {
-  uTijd: { value: 0 },
-  uPuls: { value: Array.from({ length: N_PULS }, () => new THREE.Vector4(0, -999, 0, -999)) },
-  uSterk: { value: new Array(N_PULS).fill(0) },
-  uBasis: { value: .04 },
-};
-let pulsI = 0;
-function puls(pos, sterk = 1, over = 0) {
-  const zet = () => {
-    U.uPuls.value[pulsI].set(pos.x, pos.y, pos.z, klok()); U.uSterk.value[pulsI] = sterk;
-    pulsI = (pulsI + 1) % N_PULS;
-  };
-  over > 0 ? setTimeout(zet, over * 1000) : zet();
-}
-const ECHO = `
-uniform float uTijd; uniform vec4 uPuls[${N_PULS}]; uniform float uSterk[${N_PULS}]; uniform float uBasis;
-float echo(vec3 p) {
-  float a = 0.;
-  for (int i = 0; i < ${N_PULS}; i++) {
-    float dt = uTijd - uPuls[i].w;
-    if (dt < 0. || dt > 5.) continue;
-    float d = distance(p, uPuls[i].xyz), r = dt * 7.;
-    float ring = exp(-pow((d - r) / .55, 2.));
-    a += uSterk[i] * (ring * exp(-dt * .7) / (1. + r * .1) + exp(-d * .8) * exp(-dt * 1.5) * .65);
-  }
-  return a;
-}`;
-function lijnMateriaal(kleur = 0xefe8dc, eigen = 1) {
-  return new THREE.ShaderMaterial({
-    uniforms: { ...U, uKleur: { value: new THREE.Color(kleur) }, uEigen: { value: eigen } },
-    vertexShader: `varying vec3 vW; void main() { vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-    fragmentShader: `${ECHO} uniform vec3 uKleur; uniform float uEigen; varying vec3 vW;
-      void main() { float a = clamp(uBasis * uEigen + echo(vW), 0., 1.); if (a < .003) discard; gl_FragColor = vec4(uKleur * a, 1.); }`,
-    blending: THREE.AdditiveBlending, depthWrite: false, transparent: true,
-  });
-}
-function lijnen(segmenten, materiaal) {
-  const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.Float32BufferAttribute(segmenten, 3));
-  return new THREE.LineSegments(g, materiaal);
-}
-// polylijn → segmenten
-function poly(punten, uit) {
-  for (let i = 0; i < punten.length - 1; i++) uit.push(...punten[i], ...punten[i + 1]);
-}
-
-// ── tekst op een vlak (canvas-textuur) ──
-function tekstVlak(b, h, px = 1024) {
-  const c = document.createElement("canvas"); c.width = px; c.height = Math.round(px * h / b);
-  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
-  const m = new THREE.Mesh(new THREE.PlaneGeometry(b, h),
-    new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0 }));
-  m.userData = { c, ctx: c.getContext("2d"), tex };
-  m.renderOrder = 5;
-  return m;
-}
-function schrijf(m, regels, o = {}) {
-  const { c, ctx, tex } = m.userData;
-  ctx.clearRect(0, 0, c.width, c.height);
-  ctx.textAlign = o.links ? "left" : "center"; ctx.textBaseline = "middle";
-  const x = o.links ? c.width * .04 : c.width / 2;
-  const totaal = regels.reduce((a, r) => a + r.grootte * (r.marge ?? 1.35), 0);
-  let y = c.height / 2 - totaal / 2;
-  for (const r of regels) {
-    const lh = r.grootte * (r.marge ?? 1.35);
-    ctx.font = `${r.stijl || ""} ${r.grootte}px ${r.serif ? 'Georgia,"Noto Serif",serif' : 'system-ui,"Noto Sans",sans-serif'}`;
-    ctx.fillStyle = r.kleur || "#efe8dc";
-    if ("letterSpacing" in ctx) ctx.letterSpacing = `${r.spatie || 0}px`;
-    const woorden = String(r.tekst).split(" "), max = c.width * .92;
-    const rij = []; let lijn = "";
-    for (const w of woorden) { const t = lijn ? lijn + " " + w : w; if (ctx.measureText(t).width > max && lijn) { rij.push(lijn); lijn = w; } else lijn = t; }
-    rij.push(lijn);
-    const n = Math.min(rij.length, r.max || 6);
-    y -= (n - 1) * lh / 2;
-    for (let i = 0; i < n; i++) ctx.fillText(rij[i] + (i === r.max - 1 && rij.length > n ? "…" : ""), x, y + lh / 2 + i * lh);
-    y += lh + (n - 1) * lh / 2;
-  }
-  tex.needsUpdate = true;
-}
-const naarCamera = new THREE.Vector3();
-function kijkNaar(m) { camera.getWorldPosition(naarCamera); m.lookAt(naarCamera); }
-
-// ═════════════════════════════════════════════════════════════════════
-//  de zaal: hoefijzer, kabinet, voorzitter, katheder, tribune
-// ═════════════════════════════════════════════════════════════════════
-const C = new THREE.Vector3(0, 0, -6.5), ARM = 3.2, RIJEN = [4.6, 5.7, 6.8, 7.9, 9.0], STAP = .42;
+const C = V(0, 0, -6.5), ARM = 3.2, RIJEN = [4.6, 5.7, 6.8, 7.9, 9.0], STAP = .42;
 const zetels = [];           // {pos (hoofd), soort}
-const KATHEDER = new THREE.Vector3(0, 1.45, -.45), INTERRUPTIE = new THREE.Vector3(0, 1.45, -2.6);
-const VOORZITTER = new THREE.Vector3(0, 2.65, 2.85), MIDDEN = new THREE.Vector3(0, 6, -7.5);
+const KATHEDER = V(0, 1.45, -.45), VOORZITTER = V(0, 2.65, 2.85), MIDDEN = V(0, 6, -7.5);
+const MIC = V(.16, 1.35, -.3), KNOP = V(.235, 1.09, -.36);
 function opPad(r, d) {
   if (d < ARM) return [-r, C.z + ARM - d];
   d -= ARM;
@@ -144,431 +40,268 @@ function bouwZaal() {
   aantal[aantal.length - 1] += 150 - aantal.reduce((a, b) => a + b, 0);
   RIJEN.forEach((r, ri) => {
     const y = ri * STAP, L = padLengte(r), n = aantal[ri];
-    // tafels en treden als doorlopende lijnen
-    for (const [dr, h] of [[-.55, y + .78], [-.95, y], [.6, y], [.6, y + STAP]]) {
+    for (const [dr, h] of [[-.55, y + .78], [-.95, y], [.6, y], [.6, y + STAP]]) {      // tafels en treden
       const pts = []; const Lr = padLengte(r + dr);
       for (let i = 0; i <= 90; i++) { const [x, z] = opPad(r + dr, i / 90 * Lr); pts.push([x, h, z]); }
       poly(pts, dr === -.55 ? s : fijn);
     }
     for (let j = 0; j < n; j++) {
       const d = (j + .5) / n * L, [x, z] = opPad(r, d);
-      // naar binnen: in de boog naar het midden, in de armen dwars naar de vloer
       const nrm = z < C.z ? new THREE.Vector2(C.x - x, C.z - z).normalize() : new THREE.Vector2(-Math.sign(x), 0);
       const t = new THREE.Vector2(-nrm.y, nrm.x);
-      zetels.push({ pos: new THREE.Vector3(x, y + 1.15, z), soort: "lid" });
-      // rugleuning
-      const bx = x - nrm.x * .25, bz = z - nrm.y * .25;
+      zetels.push({ pos: V(x, y + 1.15, z), soort: "lid" });
+      const bx = x - nrm.x * .25, bz = z - nrm.y * .25;                     // rugleuning
       const a = [bx - t.x * .24, bz - t.y * .24], b = [bx + t.x * .24, bz + t.y * .24];
       poly([[a[0], y + .45, a[1]], [a[0], y + 1.05, a[1]], [b[0], y + 1.05, b[1]], [b[0], y + .45, b[1]]], s);
     }
   });
-  // kabinet (rechts naast de katheder, kijkt de zaal in)
-  for (let j = 0; j < 12; j++) {
+  for (let j = 0; j < 12; j++) {                                              // kabinet
     const x = 2.6 + j * .42, z = 1.0;
-    zetels.push({ pos: new THREE.Vector3(x, 1.3, z), soort: "kabinet" });
+    zetels.push({ pos: V(x, 1.3, z), soort: "kabinet" });
     poly([[x - .2, .45, z + .25], [x - .2, 1.05, z + .25], [x + .2, 1.05, z + .25], [x + .2, .45, z + .25]], s);
   }
   poly([[2.3, .78, .5], [7.6, .78, .5]], s);
-  // voorzitter op de verhoging, met griffiers
-  for (const dx of [-1.15, 0, 1.15]) zetels.push({ pos: new THREE.Vector3(dx, 2.65, 2.85), soort: "voorzitter" });
-  const doos = (x0, x1, y0, y1, z0, z1, uit) => {
-    const p = [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], q = p.map(([a, , c]) => [a, y1, c]);
-    for (let i = 0; i < 4; i++) { uit.push(...p[i], ...p[(i + 1) % 4], ...q[i], ...q[(i + 1) % 4], ...p[i], ...q[i]); }
-  };
+  for (const dx of [-1.15, 0, 1.15]) zetels.push({ pos: V(dx, 2.65, 2.85), soort: "voorzitter" });
   doos(-2.4, 2.4, 0, 1.25, 1.9, 3.4, s);                 // verhoging
   doos(-2.1, 2.1, 1.25, 2.05, 2.0, 2.35, s);             // voorzitterstafel
-  doos(-.32, .32, 0, 1.08, -.62, -.28, s);               // katheder
+  doos(-.32, .32, 0, 1.06, -.62, -.28, s);               // katheder
+  poly([[-.3, 1.16, -.6], [-.3, 1.06, -.3], [.3, 1.06, -.3], [.3, 1.16, -.6], [-.3, 1.16, -.6]], s);   // schuin leesvlak
+  const hals = []; for (let i = 0; i <= 12; i++) { const t = i / 12; hals.push([.25 - .09 * t, 1.15 + .2 * Math.sin(t * Math.PI / 2), -.55 + .25 * t * t]); }
+  poly(hals, s); poly(cirkel(MIC, .022, MIC.y, 16), s);                       // microfoon op een zwanenhals
   poly([[0, 0, -2.6], [0, 1.4, -2.6]], s); doos(-.04, .04, 1.4, 1.48, -2.64, -2.56, s);   // interruptiemicrofoon
-  // achterwand met panelen, omtrek, plafond, kolommen, tribune
-  const W = 4.6;
+  const W = 4.6;                                         // achterwand, omtrek, kolommen, tribune
   for (const xc of [-7.6, -3.8, 0, 3.8, 7.6]) poly([[xc - 1.5, 1.8, W], [xc - 1.5, 8.4, W], [xc + 1.5, 8.4, W], [xc + 1.5, 1.8, W], [xc - 1.5, 1.8, W]], fijn);
   const R = 11.8, omtrek = h => { const pts = [[-R, h, W]]; for (let i = 0; i <= 60; i++) { const [x, z] = opPad(R, i / 60 * padLengte(R)); pts.push([x, h, z]); } pts.push([R, h, W]); return pts; };
   poly(omtrek(0), s); poly(omtrek(11), fijn); poly(omtrek(4.8), fijn);
   poly([[-R, 0, W], [R, 0, W]], fijn); poly([[-R, 11, W], [R, 11, W]], fijn);
   for (let i = 0; i <= 14; i++) { const [x, z] = opPad(R, i / 14 * padLengte(R)); poly([[x, 0, z], [x, 11, z]], fijn); }
-  for (const [rr, h] of [[R - .2, 5.9], [R + .5, 6.5], [R + 1.1, 7.1]]) {   // publieke tribune (achterin, hoog)
+  for (const [rr, h] of [[R - .2, 5.9], [R + .5, 6.5], [R + 1.1, 7.1]]) {
     const pts = []; for (let i = 0; i <= 40; i++) { const a = Math.PI * (.12 + .76 * i / 40); pts.push([rr * Math.cos(a), h, C.z - rr * Math.sin(a)]); }
     poly(pts, fijn);
   }
-  const zaal = new THREE.Group();
-  zaal.add(lijnen(s, lijnMateriaal(0xefe8dc, 1)), lijnen(fijn, lijnMateriaal(0xb9b2a6, .55)));
-  // het opschrift boven de voorzitter: alleen zichtbaar als er geluid langs komt
-  const op = tekstVlak(16, 1.1, 2048);
+  const g = new THREE.Group();
+  g.add(lijnen(s, lijnMateriaal(0xefe8dc, 1)), lijnen(fijn, lijnMateriaal(0xb9b2a6, .55)));
+  const op = tekstVlak(16, 1.1, 2048);             // het opschrift: alleen zichtbaar als er geluid langs komt
   schrijf(op, [{ tekst: "TWEEDE KAMER DER STATEN-GENERAAL", grootte: 92, serif: true, spatie: 26 }]);
   op.material = new THREE.ShaderMaterial({
     uniforms: { ...U, uMap: { value: op.userData.tex } },
     vertexShader: `varying vec3 vW; varying vec2 vUv; void main() { vUv = uv; vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
-    fragmentShader: `${ECHO} uniform sampler2D uMap; varying vec3 vW; varying vec2 vUv;
+    fragmentShader: `${kern.ECHO} uniform sampler2D uMap; varying vec3 vW; varying vec2 vUv;
       void main() { float a = texture2D(uMap, vUv).a * clamp(uBasis * .8 + echo(vW) * 1.3, 0., 1.); if (a < .003) discard; gl_FragColor = vec4(vec3(.85, .72, .5) * a, 1.); }`,
     blending: THREE.AdditiveBlending, depthWrite: false, transparent: true,
   });
   op.position.set(0, 9.4, W - .05); op.rotation.y = Math.PI;
-  zaal.add(op);
-  return zaal;
+  g.add(op);
+  return g;
 }
 const zaal = bouwZaal(); scene.add(zaal);
 
-// vaste zetel per spreker (willekeurig, zonder partijkleur); ministers in het kabinet, voorzitters op de verhoging
-const plek = new Map();
-function fnv(t) { let h = 2166136261; for (const c of t) h = Math.imul(h ^ c.codePointAt(0), 16777619); return h >>> 0; }
-function zetelVan(st, rol) {
-  const naam = st.spreker || "Onbekende spreker";
-  const soort = rol || (/minister|staatssecretaris/i.test(naam) ? "kabinet" : /voorzitter/i.test(naam) ? "voorzitter" : "lid");
-  const sleutel = soort + "|" + naam + (naam.startsWith("Onbekende") ? st.id : "");
-  if (plek.has(sleutel)) return zetels[plek.get(sleutel)];
-  const vrij = zetels.map((z, i) => i).filter(i => zetels[i].soort === soort), bezet = new Set(plek.values());
-  let k = fnv(kaal(naam)) % vrij.length;
-  for (let n = 0; n < vrij.length && bezet.has(vrij[k]); n++) k = (k + 1) % vrij.length;
-  plek.set(sleutel, vrij[k]); return zetels[vrij[k]];
+// de spreekknop en het rode lampje van de microfoon (zoals in de echte Kamer: rood = je bent te horen)
+const lamp = new THREE.Mesh(new THREE.TorusGeometry(.03, .006, 8, 28), new THREE.MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: .12 }));
+lamp.position.copy(MIC); lamp.lookAt(V(0, 1.55, .1)); scene.add(lamp);
+const knop = new THREE.Group();
+const knopSchijf = new THREE.Mesh(new THREE.CircleGeometry(.04, 32), new THREE.MeshBasicMaterial({ color: 0x7fe3c4, transparent: true, opacity: .35 }));
+const knopRand = new THREE.Mesh(new THREE.RingGeometry(.046, .052, 40), new THREE.MeshBasicMaterial({ color: 0xefe8dc, transparent: true, opacity: .6 }));
+const knopTekst = tekstVlak(.16, .05, 256); knopTekst.material.opacity = .85; knopTekst.position.set(0, -.075, 0);
+schrijf(knopTekst, [{ tekst: "SPREEK", grootte: 40, spatie: 8 }]);
+knop.add(knopSchijf, knopRand, knopTekst); knop.position.copy(KNOP); knop.rotation.x = -1.1; scene.add(knop);
+knoppen3d.push({ pos: KNOP, r: .07, obj: knop, actie: () => startSpreken(true) });
+function lampTik() {
+  const live = !!opname;
+  const n = live ? micNiveau() : 0;
+  lamp.material.opacity = live ? .55 + n * .45 : .1;
+  lamp.scale.setScalar(live ? 1 + n * .6 : 1);
+  knopSchijf.material.color.set(live ? 0xff3b30 : kanSpreken() ? 0x7fe3c4 : 0x5a554d);
+  knopSchijf.material.opacity = live ? .5 + n * .5 : .35;
+  if (live && Math.random() < n * .25) puls(MIC, .3 + n);          // je stem raakt de zaal
 }
 
-// ═════════════════════════════════════════════════════════════════════
-//  geluid: binauraal (HRTF), de zaal als galm, de luisteraar = je hoofd
-// ═════════════════════════════════════════════════════════════════════
-let uit, galmIn, zaaltoon;
-const actief = new Set(), buffers = new Map();
-function audio() {
-  if (ac) { if (ac.state === "suspended") ac.resume(); return; }
-  ac = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "interactive" });
-  uit = ac.createDynamicsCompressor(); uit.threshold.value = -16; uit.ratio.value = 3.5; uit.connect(ac.destination);
-  const galm = ac.createConvolver(); galm.buffer = zaalImpuls(2.7);
-  galmIn = ac.createGain(); const gg = ac.createGain(); gg.gain.value = .5;
-  galmIn.connect(galm).connect(gg).connect(uit);
-  // de zaal is nooit helemaal stil: bruine ruis, ver weg
-  const n = ac.sampleRate * 4, b = ac.createBuffer(2, n, ac.sampleRate);
-  for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); let v = 0; for (let i = 0; i < n; i++) { v = (v + (Math.random() * 2 - 1) * .02) * .998; d[i] = v * 3; } }
-  zaaltoon = ac.createBufferSource(); zaaltoon.buffer = b; zaaltoon.loop = true;
-  const lp = ac.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 380;
-  const zg = ac.createGain(); zg.gain.value = .05; zaaltoon.connect(lp).connect(zg).connect(uit); zaaltoon.start();
-  zaaltoon.gain = zg;
-}
-function zaalImpuls(sec) {
-  const n = Math.round(ac.sampleRate * sec), b = ac.createBuffer(2, n, ac.sampleRate);
-  for (let c = 0; c < 2; c++) {
-    const d = b.getChannelData(c); let lp = 0;
-    for (let i = 0; i < n; i++) {
-      const t = i / ac.sampleRate; lp = lp * .55 + (Math.random() * 2 - 1) * .45;
-      d[i] = t < .018 ? 0 : lp * Math.exp(-t * 2.9) * .9;
-    }
-    for (const [ms, g] of [[19, .55], [31, .4], [44, .32], [67, .24], [93, .18], [131, .12]]) {
-      const j = Math.round((ms + (c ? 3.7 : 0)) / 1000 * ac.sampleRate); d[j] += g * (c ? -1 : 1);
-    }
-  }
-  return b;
-}
-function laad(id) {
-  if (!buffers.has(id)) buffers.set(id, fetch(`/kamer/clip/${id}`)
-    .then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
-    .then(a => ac.decodeAudioData(a))
-    .catch(e => { buffers.delete(id); throw e; }));
-  return buffers.get(id);
-}
-const _lp = new THREE.Vector3();
-function zetPanner(p, pos) {
-  if (p.positionX) { p.positionX.value = pos.x; p.positionY.value = pos.y; p.positionZ.value = pos.z; }
-  else p.setPosition(pos.x, pos.y, pos.z);
-}
-// één stem op een plek in de ruimte; filter = lowpass (Hz) of null; nat = hoeveel zaal
-function speel(buf, pos, o = {}) {
-  const bron = ac.createBufferSource(); bron.buffer = buf;
-  if (o.snelheid) bron.playbackRate.value = o.snelheid;
-  const g = ac.createGain(); g.gain.value = o.gain ?? 1;
-  const lp = ac.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = o.filter ?? 18000;
-  const p = ac.createPanner();
-  p.panningModel = "HRTF"; p.distanceModel = "inverse"; p.refDistance = o.ref ?? 1.6; p.rolloffFactor = o.rolloff ?? 1; p.maxDistance = 80;
-  zetPanner(p, pos);
-  bron.connect(lp).connect(g).connect(p).connect(uit);
-  camera.getWorldPosition(_lp);
-  const nat = ac.createGain(); nat.gain.value = (o.nat ?? .3) * (1 + pos.distanceTo(_lp) / 7);
-  g.connect(nat).connect(galmIn);              // galm vóór de panner: de zaal klinkt overal
-  const start = ac.currentTime + (o.over ?? 0);
-  bron.start(start);
-  const v = { bron, g, lp, p, nat, pos: pos.clone(), basis: o.gain ?? 1, eind: start + buf.duration / (o.snelheid || 1), soort: o.soort };
-  actief.add(v); bron.onended = () => actief.delete(v);
-  return v;
-}
-function stilte(soort) { for (const v of actief) if (!soort || v.soort === soort) { try { v.bron.stop(); } catch {} actief.delete(v); } }
-// je hoofd is de luisteraar
-const _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _f = new THREE.Vector3(), _u = new THREE.Vector3();
-function luisteraar() {
-  camera.getWorldPosition(_p); camera.getWorldQuaternion(_q);
-  _f.set(0, 0, -1).applyQuaternion(_q); _u.set(0, 1, 0).applyQuaternion(_q);
-  const L = ac.listener;
-  if (L.positionX) {
-    L.positionX.value = _p.x; L.positionY.value = _p.y; L.positionZ.value = _p.z;
-    L.forwardX.value = _f.x; L.forwardY.value = _f.y; L.forwardZ.value = _f.z;
-    L.upX.value = _u.x; L.upY.value = _u.y; L.upZ.value = _u.z;
-  } else { L.setPosition(_p.x, _p.y, _p.z); L.setOrientation(_f.x, _f.y, _f.z, _u.x, _u.y, _u.z); }
-}
-// korte klanken zonder clip: de stok, een misser
-function klik(pos, soort = "tik") {
-  const n = Math.round(ac.sampleRate * (soort === "tik" ? .05 : .32)), b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0);
-  for (let i = 0; i < n; i++) {
-    const t = i / ac.sampleRate;
-    d[i] = soort === "tik" ? (Math.random() * 2 - 1) * Math.exp(-t * 140) + Math.sin(t * 2 * Math.PI * 1900) * Math.exp(-t * 90) * .5
-      : Math.sin(t * 2 * Math.PI * (95 - t * 120)) * Math.exp(-t * 9) * .9;
-  }
-  return speel(b, pos, { gain: soort === "tik" ? .9 : .7, nat: soort === "tik" ? 1.4 : .5, ref: 1 });
+// vaste zetel per spreker (willekeurig, zonder partijkleur); ministers in het kabinet, voorzitters op de verhoging
+const plekVan = new Map();
+function fnv(t) { let h = 2166136261; for (const c of t) h = Math.imul(h ^ c.codePointAt(0), 16777619); return h >>> 0; }
+function zetelVan(st, rol) {
+  const n = st.spreker || "Onbekende spreker";
+  const soort = rol || (/minister|staatssecretaris/i.test(n) ? "kabinet" : /voorzitter/i.test(n) ? "voorzitter" : "lid");
+  const sleutel = soort + "|" + n + (n.startsWith("Onbekende") ? st.id : "");
+  if (plekVan.has(sleutel)) return zetels[plekVan.get(sleutel)];
+  const vrij = zetels.map((z, i) => i).filter(i => zetels[i].soort === soort), bezet = new Set(plekVan.values());
+  let k = fnv(kaal(n)) % vrij.length;
+  for (let x = 0; x < vrij.length && bezet.has(vrij[k]); x++) k = (k + 1) % vrij.length;
+  plekVan.set(sleutel, vrij[k]); return zetels[vrij[k]];
 }
 
 // Lucier: de laatste echo nog drie keer de zaal in, telkens door dezelfde zaaltonen, tot de woorden opgaan in de ruimte
 const ZAALTONEN = [131, 220, 349, 554, 880, 1397];
 async function slijt(buf, mijn, tekst) {
+  const ac = kern.ac;
   for (let g = 1; g <= 3; g++) {
     if (mijn !== bezig) return;
-    const bron = ac.createBufferSource(); bron.buffer = buf;
-    let k = bron;
+    const b = ac.createBufferSource(); b.buffer = buf;
+    let k = b;
     for (const f of ZAALTONEN) { const q = ac.createBiquadFilter(); q.type = "peaking"; q.frequency.value = f; q.Q.value = 6 + g * 7; q.gain.value = 3 + g * 4; k.connect(q); k = q; }
     const lp = ac.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 4000 / g;
     const v = ac.createGain(); v.gain.value = .3 / g;
     const p = ac.createPanner(); p.panningModel = "HRTF"; p.refDistance = 4; zetPanner(p, MIDDEN);
     const nat = ac.createGain(); nat.gain.value = .6 + g * .45;
-    k.connect(lp).connect(v); v.connect(p).connect(uit); v.connect(nat).connect(galmIn);
-    bron.start(); const w = { bron, soort: "koor" }; actief.add(w); bron.onended = () => actief.delete(w);
+    k.connect(lp).connect(v); v.connect(p).connect(kern.uit); v.connect(nat).connect(kern.galmIn);
+    b.start(); const w = { bron: b, soort: "koor" }; actief.add(w); b.onended = () => actief.delete(w);
     puls(MIDDEN, 1.6 / g); for (const z of schud(zetels).slice(0, 6)) puls(z.pos, .5 / g, .25);
-    if (tekst) { tekst.material.opacity = Math.max(0, .9 - g * .3); }
+    if (tekst) tekst.material.opacity = Math.max(0, .9 - g * .3);
     await wacht(buf.duration * 1000 + 240 + g * 170);
   }
   if (tekst && mijn === bezig) tekst.material.opacity = 0;
 }
 
-// ═════════════════════════════════════════════════════════════════════
-//  het paneel (menu) en tekst in de ruimte
-// ═════════════════════════════════════════════════════════════════════
-const klikbaar = [];
-class Paneel {
-  constructor(b, h, px = 1024) {
-    this.m = tekstVlak(b, h, px); this.m.material.opacity = 1; this.m.userData.paneel = this;
-    this.W = this.m.userData.c.width; this.H = this.m.userData.c.height;
-    this.knoppen = []; this.hover = -1; this.kop = []; klikbaar.push(this.m);
-  }
-  zet(kop, knoppen) { this.kop = kop; this.knoppen = knoppen; this.hover = -1; this.teken(); }
-  teken() {
-    const { ctx, tex } = this.m.userData, W = this.W, H = this.H;
-    ctx.clearRect(0, 0, W, H);
-    ctx.fillStyle = "rgba(14,15,17,.92)"; ctx.strokeStyle = "rgba(239,232,220,.22)"; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.roundRect(4, 4, W - 8, H - 8, 34); ctx.fill(); ctx.stroke();
-    ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    let y = 62;
-    for (const r of this.kop) {
-      ctx.font = `${r.stijl || ""} ${r.grootte}px ${r.serif ? 'Georgia,"Noto Serif",serif' : 'system-ui,"Noto Sans",sans-serif'}`;
-      ctx.fillStyle = r.kleur || "#efe8dc"; if ("letterSpacing" in ctx) ctx.letterSpacing = `${r.spatie || 0}px`;
-      ctx.fillText(r.tekst, W / 2, y); y += r.grootte * 1.45;
-    }
-    this.knoppen.forEach((k, i) => {
-      const aan = i === this.hover;
-      ctx.fillStyle = k.vol ? (aan ? "rgba(127,227,196,.32)" : "rgba(127,227,196,.16)") : aan ? "rgba(239,232,220,.14)" : "rgba(239,232,220,.04)";
-      ctx.strokeStyle = k.gekozen ? "#7fe3c4" : aan ? "rgba(239,232,220,.8)" : "rgba(239,232,220,.3)"; ctx.lineWidth = 3;
-      ctx.beginPath(); ctx.roundRect(k.x, k.y, k.w, k.h, k.h / 2); ctx.fill(); ctx.stroke();
-      ctx.font = `${k.italic ? "italic " : ""}${k.grootte || 34}px ${k.italic ? 'Georgia,"Noto Serif",serif' : 'system-ui,"Noto Sans",sans-serif'}`;
-      if ("letterSpacing" in ctx) ctx.letterSpacing = k.italic ? "0px" : "4px";
-      ctx.fillStyle = k.gekozen || aan ? "#7fe3c4" : "#efe8dc";
-      ctx.fillText(k.tekst, k.x + k.w / 2, k.y + k.h / 2 + 2);
-    });
-    tex.needsUpdate = true;
-  }
-  raak(uv) {
-    const x = uv.x * this.W, y = (1 - uv.y) * this.H;
-    return this.knoppen.findIndex(k => x >= k.x && x <= k.x + k.w && y >= k.y && y <= k.y + k.h);
-  }
-  zweef(i) { if (i !== this.hover) { this.hover = i; this.teken(); } }
-}
-const paneel = new Paneel(.84, .6, 1024);
-scene.add(paneel.m);
-// paneel vóór je hoofd zetten (B/Y of M)
-function paneelVoor(afstand = .75, lager = .28) {
-  camera.getWorldPosition(_p); camera.getWorldQuaternion(_q);
-  _f.set(0, 0, -1).applyQuaternion(_q); _f.y = 0; _f.normalize();
-  paneel.m.position.copy(_p).addScaledVector(_f, afstand); paneel.m.position.y -= lager;
-  paneel.m.lookAt(_p.x, _p.y, _p.z); paneel.m.scale.setScalar(1); paneel.m.visible = true;
-}
-function modusKnoppen(y) {
-  const namen = [["katheder", "KATHEDER"], ["archief", "ARCHIEF"], ["gehoor", "GEHOOR"]];
-  return namen.map(([m, t], i) => ({ tekst: t, x: 60 + i * 308, y, w: 288, h: 70, grootte: 26, gekozen: modus === m, actie: () => start(m) }));
-}
-let voorbeeldenNu = [];
-function voorbeeldKnoppen(y0, actie) {
-  voorbeeldenNu = schud(pakket.voorbeelden).slice(0, 6);
-  return voorbeeldenNu.map((v, i) => ({ tekst: v.woord, italic: true, grootte: 36, x: 60 + (i % 2) * 462, y: y0 + Math.floor(i / 2) * 92, w: 442, h: 76, actie: () => actie(v) }));
-}
-
-// naamkaartjes boven sprekende zetels
-const namen = Array.from({ length: 8 }, () => { const m = tekstVlak(1.6, .22, 512); scene.add(m); m.userData.t = -9; return m; });
-let naamI = 0;
-function naam(pos, tekst, duur = 2.4) {
-  const m = namen[naamI = (naamI + 1) % namen.length];
-  schrijf(m, [{ tekst: tekst.toUpperCase(), grootte: 34, spatie: 4 }]);
-  m.position.copy(pos).add(new THREE.Vector3(0, .42, 0)); m.userData.t = klok(); m.userData.duur = duur;
-}
-// grote tekst (wat er geroepen wordt)
-const groot = tekstVlak(9, 2.2, 1536); scene.add(groot);
-function zegGroot(woord, onder, pos = null) {
-  if (!pos) {                     // achter de katheder: boven de zaal; elders: een eind voor je uit
-    if (modus === "katheder") pos = new THREE.Vector3(0, 4.2, -8.5);
-    else { camera.getWorldPosition(_p); camera.getWorldQuaternion(_q); _f.set(0, 0, -1).applyQuaternion(_q); _f.y = 0; _f.normalize();
-      pos = _p.clone().addScaledVector(_f, 7).add(new THREE.Vector3(0, 1.4, 0)); }
-  }
-  schrijf(groot, [{ tekst: woord, grootte: 120, serif: true, spatie: 14 }, ...(onder ? [{ tekst: onder, grootte: 38, spatie: 6, kleur: "#8d867a" }] : [])]);
-  groot.position.copy(pos); groot.material.opacity = .95; kijkNaar(groot);
-}
-// kaartje: wie zei het, waar, en het citaat
-const kaart = tekstVlak(1.1, .62, 1024); scene.add(kaart);
-let kaartTot = 0;
-function toonKaart(id, extra = "", pos = null) {
+// het kaartje: wie, waar, wanneer, het citaat; in het archief ook hoe de machine het las
+function kaartVan(id, extra = "", pos = null, sec = 10) {
   const s = stemmen()[id] || {};
   const tekst = (s.tekst || "").replace(/\s+/g, " ");
   const i = tekst.toLowerCase().indexOf((s.woord || "").toLowerCase());
   const citaat = i >= 0 ? "…" + tekst.slice(Math.max(0, i - 120), i + 160) + "…" : tekst.slice(0, 260);
-  const { c, ctx } = kaart.userData;
-  ctx.clearRect(0, 0, c.width, c.height);
-  ctx.fillStyle = "rgba(14,15,17,.9)"; ctx.beginPath(); ctx.roundRect(4, 4, c.width - 8, c.height - 8, 28); ctx.fill();
-  schrijfOp(kaart, [
-    { tekst: (s.spreker || "onbekende spreker").toUpperCase(), grootte: 30, spatie: 4 },
-    { tekst: `${s.titel || ""} · ${s.moment ? datum(s.moment) : ""}`, grootte: 24, kleur: "#8d867a", max: 2 },
-    { tekst: `“${citaat}”`, grootte: 30, serif: true, max: 6, marge: 1.4 },
-    ...(extra ? [{ tekst: extra, grootte: 24, kleur: "#7fe3c4", spatie: 3 }] : []),
-  ]);
-  if (pos) kaart.position.copy(pos); else {
-    camera.getWorldPosition(_p); camera.getWorldQuaternion(_q); _f.set(0, 0, -1).applyQuaternion(_q);
-    kaart.position.copy(_p).addScaledVector(_f, 1.25); kaart.position.y -= .12;
-  }
-  kijkNaar(kaart); kaart.material.opacity = 1; kaartTot = klok() + 10;
+  toonKaart([
+    { tekst: (s.spreker || "onbekende spreker").toUpperCase(), grootte: 30, spatie: 4, na: 4 },
+    { tekst: `${s.titel || ""} · ${s.moment ? datum(s.moment) : ""}`, grootte: 24, kleur: "#8d867a", max: 2, na: 14 },
+    { tekst: `“${citaat}”`, grootte: 31, serif: true, max: 6, marge: 1.35, na: 12 },
+    ...(extra ? [{ tekst: extra, grootte: 24, kleur: "#7fe3c4", spatie: 2 }] : []),
+  ], pos, sec);
 }
-function schrijfOp(m, regels) {    // zoals schrijf(), maar zonder te wissen (voor het kaartje)
-  const { c, ctx, tex } = m.userData;
-  ctx.textAlign = "left"; ctx.textBaseline = "middle";
-  let y = 48;
-  for (const r of regels) {
-    const lh = r.grootte * (r.marge ?? 1.35);
-    ctx.font = `${r.stijl || ""} ${r.grootte}px ${r.serif ? 'Georgia,"Noto Serif",serif' : 'system-ui,"Noto Sans",sans-serif'}`;
-    ctx.fillStyle = r.kleur || "#efe8dc"; if ("letterSpacing" in ctx) ctx.letterSpacing = `${r.spatie || 0}px`;
-    const max = c.width - 80, rij = []; let lijn = "";
-    for (const w of String(r.tekst).split(" ")) { const t = lijn ? lijn + " " + w : w; if (ctx.measureText(t).width > max && lijn) { rij.push(lijn); lijn = w; } else lijn = t; }
-    rij.push(lijn);
-    for (const l of rij.slice(0, r.max || 6)) { ctx.fillText(l, 40, y + lh / 2); y += lh; }
-    y += 10;
-  }
-  tex.needsUpdate = true;
+function gelezen(id) {          // "zo las de machine het": de sterkste polen
+  const g = pakket.gevoel?.[id]; if (!g) return "";
+  const t = pakket.polen.slice(0, 7).map((p, i) => [p, g[i]]).filter(([, v]) => v >= .45).sort((a, b) => b[1] - a[1]).slice(0, 3);
+  return t.length ? "gelezen als " + t.map(([p, v]) => `${p} ${Math.round(v * 100)}%`).join(" · ") : "gelezen als: zakelijk";
 }
 
 // ═════════════════════════════════════════════════════════════════════
-//  eigen stem: live verstaan (ElevenLabs realtime Scribe, sleutel via de server)
+//  eigen stem: spreekknop (drukken, praten, stil zijn of nog eens drukken) of A/X ingedrukt houden
 // ═════════════════════════════════════════════════════════════════════
-const LIVE = "wss://api.elevenlabs.io/v1/speech-to-text/realtime";
-let mic = null, werker = null, opnemen = false, ruw = [], wachtrij = [], rest = new Float32Array(0), opweg = 0;
-let rij = [], ws = null, wsOpen = false, definitief = "", deel = "", opDef = null;
-async function micToestemming() {
-  if (mic) return true;
-  try { mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } }); return true; }
-  catch { return false; }
-}
-const stemAan = () => !!mic && navigator.onLine;
-async function micKlaar() {
-  if (werker) return;
-  await ac.audioWorklet.addModule("/kamer/werker.js");
-  const bron = ac.createMediaStreamSource(mic);
-  werker = new AudioWorkletNode(ac, "doorgeef");
-  const stil = ac.createGain(); stil.gain.value = 0;
-  bron.connect(werker).connect(stil).connect(ac.destination);
-  werker.port.onmessage = e => { if (opnemen) { ruw.push(e.data); wachtrij.push(e.data); opweg += e.data.length; if (opweg >= ac.sampleRate / 10) verstuur(false); } };
-}
-function naar16k(stukken) {
-  const r = ac.sampleRate / 16000, n0 = rest.length + stukken.reduce((a, s) => a + s.length, 0);
-  const inn = new Float32Array(n0); inn.set(rest); let o = rest.length;
-  for (const s of stukken) { inn.set(s, o); o += s.length; }
-  const n = Math.floor(n0 / r), u = new Int16Array(n);
-  for (let i = 0; i < n; i++) {
-    const a = Math.floor(i * r), b = Math.max(a + 1, Math.floor((i + 1) * r));
-    let som = 0; for (let j = a; j < b; j++) som += inn[j];
-    const v = Math.max(-1, Math.min(1, som / (b - a))); u[i] = v < 0 ? v * 32768 : v * 32767;
+let opname = null;
+const plekGroot = () => modus === "katheder" ? V(0, 4.2, -8.5) : null;
+async function startSpreken(knopModus) {
+  audio();
+  if (opname) { if (knopModus) stopSpreken(); return; }
+  if (!modus || !MODI[modus].gesproken) return;
+  if (!kanSpreken()) {
+    if (!navigator.onLine) { zegGroot("offline", "je eigen stem werkt alleen online", plekGroot()); return; }
+    zegGroot("…", "microfoon aanzetten…", plekGroot());
+    if (!(await micAan())) { zegGroot("microfoon uit", "zet hem aan in het beginscherm (B/Y → naar de lobby)", plekGroot()); return; }
+    if (modus === "katheder") K.lees();
   }
-  rest = inn.slice(Math.floor(n * r)); return u;
+  stilte("koor"); ++bezig; opname = { knop: knopModus };
+  zegGroot("…", knopModus ? "spreek · zwijg of druk nog eens om te roepen" : "spreek · laat los om te roepen", plekGroot());
+  const ok = await begSpreken({ opDeel: t => zegGroot(t, "", plekGroot()), autoStop: knopModus ? () => stopSpreken() : null });
+  if (!ok && opname) { opname = null; zegGroot("…", "verstaan lukt nu even niet", plekGroot()); }
 }
-function verstuur(commit) {
-  const pcm = naar16k(wachtrij); wachtrij = []; opweg = 0;
-  const u8 = new Uint8Array(pcm.buffer); let s = "";
-  for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
-  const m = JSON.stringify({ message_type: "input_audio_chunk", audio_base_64: btoa(s), commit, sample_rate: 16000 });
-  if (wsOpen && ws) ws.send(m); else rij.push(m);
-}
-async function begSpreken() {
-  if (opnemen || !stemAan()) return;
-  audio(); await micKlaar();
-  ruw = []; wachtrij = []; rij = []; opweg = 0; rest = new Float32Array(0); definitief = ""; deel = ""; wsOpen = false;
-  opnemen = true; hud("spreek… laat los om te roepen");
-  zegGroot("…", "", groot.position.lengthSq() ? groot.position : undefined);
-  const token = await fetch("/kamer/sleutel", { method: "POST" }).then(r => r.ok ? r.json() : {}).then(j => j.token).catch(() => null);
-  if (!token || !opnemen) return;
-  const sock = new WebSocket(`${LIVE}?model_id=scribe_v2_realtime&language_code=nl&audio_format=pcm_16000&commit_strategy=manual&token=${encodeURIComponent(token)}`);
-  ws = sock;
-  sock.onopen = () => { if (ws !== sock) return; wsOpen = true; for (const b of rij) sock.send(b); rij = []; };
-  sock.onmessage = e => {
-    let m; try { m = JSON.parse(e.data); } catch { return; }
-    if (m.message_type === "partial_transcript") { deel = m.text || ""; const t = (definitief + " " + deel).trim(); if (t) zegGroot(t); }
-    else if (m.message_type === "committed_transcript") { definitief = (definitief + " " + (m.text || "")).trim(); opDef?.(definitief); }
-    else if (m.error) opDef?.(null);
-  };
-  sock.onerror = sock.onclose = () => { if (ws === sock) { wsOpen = false; opDef?.(null); } };
-}
-async function eindSpreken() {
-  if (!opnemen) return null;
-  await wacht(150); opnemen = false; verstuur(true); hud("");
-  const duur = ruw.reduce((a, s) => a + s.length, 0) / ac.sampleRate;
-  const eigen = duur > .3 ? ac.createBuffer(1, Math.round(duur * ac.sampleRate), ac.sampleRate) : null;
-  if (eigen) { let o = 0; for (const s of ruw) { eigen.copyToChannel(s, 0, o); o += s.length; } }
-  const sock = ws;
-  let tekst = sock ? await new Promise(k => { opDef = k; setTimeout(() => k(null), 2500); }) : null;
-  opDef = null; ws = null; sock?.close();
-  tekst = tekst || (definitief + " " + deel).trim();
-  return { tekst, eigen };
+async function stopSpreken() {
+  if (!opname) return;
+  opname = null;
+  const r = await eindSpreken();
+  if (r) MODI[modus]?.gesproken?.(r.tekst, r.eigen);
 }
 
 // ═════════════════════════════════════════════════════════════════════
 //  I · KATHEDER
 // ═════════════════════════════════════════════════════════════════════
+const normT = t => (t || "").toLowerCase().normalize("NFC").replace(/[^\p{L}\p{N} ]+/gu, " ").replace(/\s+/g, " ").trim();
+const STOPZIN = new Set("waarom minister staatssecretaris bereid voorzitter excuses sorry dank niet waar".split(" "));
+const zinSoorten = () => (pakket.zinsoorten || []).filter(z => Object.values(stemmen()).filter(s => s.soort === z.id).length >= 3);
+// wat voor zin zei je? (alleen soorten die er zijn)
+function soortVan(tekst) {
+  const t = normT(tekst), ruw = tekst.trim().toLowerCase(), er = new Set(zinSoorten().map(z => z.id));
+  const sid = /^waarom\b/.test(t) ? "waarom" : /\bbereid\b/.test(t) ? "bereid" : /^ik wil\b/.test(t) ? "ikwil"
+    : /\b(niet waar|klopt niet|onjuist)\b/.test(t) ? "nietwaar" : /^(dank|bedankt|merci)\b/.test(t) ? "dank"
+    : /\b(sorry|excuses|excuus)\b/.test(t) ? "sorry"
+    : /\?$/.test(ruw) || /^(wie|wat|waar|wanneer|hoe|welke|hoeveel|is|kan|kunt|mag|zou|bent|heeft|klopt|wil|wilt)\b/.test(t) ? "vraag"
+    : /!$/.test(ruw) || t.split(" ").length <= 2 ? "uitroep" : null;
+  return er.has(sid) ? sid : null;
+}
+const lessenaar = new Paneel(.46, .3, 1024);
+lessenaar.rand = false;
 const K = {
   async begin() {
-    rig.position.set(0, 0, 0); rig.rotation.set(0, 0, 0);
-    U.uBasis.value = .045; zaal.visible = true; punten.visible = false; for (const l of themaLabels) l.visible = false;
-    paneel.m.position.set(0, 1.12, -.5); paneel.m.rotation.set(-.85, 0, 0); paneel.m.scale.setScalar(.82); paneel.m.visible = true;
-    this.menu();
-    const mijn = ++bezig;
+    plaats(V(0, 0, 0), C);
+    kijkOmlaag(-.4);
+    U.uBasis.value = .045; zaal.visible = true; knop.visible = true; lamp.visible = true;
+    lessenaar.m.position.set(-.07, 1.12, -.45); lessenaar.m.rotation.set(-1.22, 0, 0); lessenaar.m.visible = true;
+    this.lees();
+    const mijn = bezig;
     await wacht(600);
     puls(VOORZITTER, 2.2); await voorzitter("open", 1, mijn);
     await voorzitter("tribune", 3, mijn, true);
   },
-  menu() {
-    paneel.zet([{ tekst: "ROEP VANAF DE KATHEDER", grootte: 30, spatie: 8 },
-      { tekst: stemAan() ? "kies een uitspraak, of houd A / X ingedrukt en spreek" : "kies een uitspraak", grootte: 26, kleur: "#8d867a" }],
-      [...voorbeeldKnoppen(150, v => this.koor(v.woord, v.stemmen, `${v.totaal.toLocaleString("nl-NL")}× letterlijk gezegd`)),
-        { tekst: "↻  andere", x: 60, y: 440, w: 442, h: 70, grootte: 26, actie: () => this.menu() },
-        ...(stemAan() ? [{ tekst: "●  SPREEK", x: 522, y: 440, w: 442, h: 70, grootte: 26, vol: true, actie: () => schakelSpreken() }] : []),
-        ...modusKnoppen(540)]);
+  // het leesvlak: vier uitspraken (of vier soorten zinnen) om te roepen, en het ezelsbruggetje voor je eigen stem
+  stand: "woorden",
+  lees() {
+    const zin = this.stand === "zinnen" && zinSoorten().length;
+    const v = zin ? schud(zinSoorten()).slice(0, 4).map(z => ({ tekst: z.naam, actie: () => this.zinnen(z.id) }))
+      : schud(pakket.voorbeelden).slice(0, 4).map(x => ({ tekst: x.woord, actie: () => this.koor(x.woord, x.stemmen, `${x.totaal.toLocaleString("nl-NL")}× letterlijk gezegd`) }));
+    const kop = zin ? (kanSpreken() ? "druk op SPREEK en zeg een zin · of kies:" : "kies welke zinnen de zaal terugzegt:")
+      : (kanSpreken() ? "druk op SPREEK en roep iets · of kies:" : "kies wat je de zaal in roept:");
+    lessenaar.zet([{ tekst: kop, grootte: 30, kleur: "#8d867a", spatie: 1 }],
+      [...v.map((x, i) => ({ ...x, italic: true, grootte: zin ? 40 : 46, x: 40 + (i % 2) * 482, y: 100 + Math.floor(i / 2) * 150, w: 462, h: 130 })),
+        { tekst: "↻  andere", x: 40, y: 410, w: 300, h: 90, grootte: 30, dim: true, actie: () => this.lees() },
+        ...(zinSoorten().length ? [{ tekst: zin ? "losse woorden ›" : "hele zinnen ›", x: 624, y: 410, w: 360, h: 90, grootte: 30, actie: () => this.wissel() }] : [])]);
+    if (lessenaar.m.material) lessenaar.m.material.opacity = 1;
+  },
+  wissel(stand) { this.stand = stand || (this.stand === "zinnen" ? "woorden" : "zinnen"); this.lees(); bouwMenu(); },
+  menuRij: () => [
+    { tekst: "WOORDEN", gekozen: K.stand === "woorden", actie: () => K.wissel("woorden") },
+    ...(zinSoorten().length ? [{ tekst: "ZINNEN", gekozen: K.stand === "zinnen", actie: () => K.wissel("zinnen") }] : []),
+    { tekst: "↻ ANDERE", actie: () => K.lees() }],
+  // hele zinnen van één soort, vanaf de zetels: korte zinnen als canon, lange na elkaar; de laatste slijt weg
+  async zinnen(sid, tekst = null) {
+    audio(); stilte("koor"); const mijn = ++bezig, P = V(0, 4.2, -8.5);
+    const naamS = soortNaam(sid), dicht = ["dank", "nietwaar", "uitroep"].includes(sid);
+    const woorden = tekst ? normT(tekst).split(" ").filter(w => w.length > 3 && !STOPZIN.has(w)) : [];
+    const ids = schud(Object.keys(stemmen()).filter(id => stemmen()[id].soort === sid))
+      .map(id => [woorden.filter(w => normT(stemmen()[id].tekst).includes(w)).length, id]).sort((a, b) => b[0] - a[0])
+      .slice(0, dicht ? 9 : 6).map(([, id]) => id);
+    if (!ids.length) { zegGroot(naamS, "de Kamer bleef stil", P); return; }
+    zegGroot(naamS, `${ids.length} zinnen uit de Kamer`, P);
+    const bufs = ids.map(id => laad(id).catch(() => null));
+    let volgende = kern.ac.currentTime + .3, laatste = null, n = 0;
+    for (let i = 0; i < ids.length; i++) {
+      const buf = await bufs[i];
+      if (mijn !== bezig) return;
+      if (!buf) continue;
+      const s = stemmen()[ids[i]], z = zetelVan({ id: ids[i], ...s }), over = Math.max(0, volgende - kern.ac.currentTime);
+      speel(buf, z.pos, { over, soort: "koor", nat: .3 });
+      puls(z.pos, 1.3, over); for (let k = 1; k <= 2; k++) puls(z.pos, .45, over + k * .3);
+      setTimeout(() => {
+        if (mijn !== bezig) return;
+        naam(z.pos, kaal(s.spreker), Math.max(2.4, buf.duration));
+        if (!dicht) zegGroot(naamS, `“${s.tekst}”`, P);
+      }, over * 1000);
+      laatste = { buf, eind: volgende + buf.duration };
+      volgende += dicht ? .5 + n * .05 : Math.max(.7, buf.duration - .25); n++;
+    }
+    if (!laatste) { zegGroot(naamS, "de Kamer bleef stil", P); return; }
+    await wacht((laatste.eind - kern.ac.currentTime) * 1000 + 350);
+    await slijt(laatste.buf, mijn, groot);
   },
   // een koor van Kamerleden vanaf hun zetels; daarna slijt de laatste stem weg in de zaal
   async koor(woord, ids, onder, items = null) {
     audio(); stilte("koor"); const mijn = ++bezig;
-    zegGroot(woord, onder);
+    zegGroot(woord, onder, V(0, 4.2, -8.5));
     const lijst = items || ids.map(id => ({ id, ...stemmen()[id] }));
     const bufs = lijst.map(s => laad(s.id).catch(() => null));
-    let volgende = ac.currentTime + .25, laatste = null, n = 0;
+    let volgende = kern.ac.currentTime + .25, laatste = null, n = 0;
     for (let i = 0; i < lijst.length && n < 9; i++) {
       const buf = await bufs[i];
       if (mijn !== bezig) return;
       if (!buf) continue;
-      const z = zetelVan(lijst[i]), over = Math.max(0, volgende - ac.currentTime);
+      const z = zetelVan(lijst[i]), over = Math.max(0, volgende - kern.ac.currentTime);
       speel(buf, z.pos, { over, soort: "koor", nat: .3 });
       puls(z.pos, 1.3, over); for (let k = 1; k <= 2; k++) puls(z.pos, .45, over + k * .3);
       setTimeout(() => { if (mijn === bezig) naam(z.pos, kaal(lijst[i].spreker)); }, over * 1000);
       laatste = { buf, eind: volgende + buf.duration }; volgende += .38 + n * .05; n++;
     }
-    if (!laatste) { zegGroot(woord, "de Kamer bleef stil"); return; }
-    await wacht((laatste.eind - ac.currentTime) * 1000 + 350);
+    if (!laatste) { zegGroot(woord, "de Kamer bleef stil", V(0, 4.2, -8.5)); return; }
+    await wacht((laatste.eind - kern.ac.currentTime) * 1000 + 350);
     await slijt(laatste.buf, mijn, groot);
   },
   async ketting(r) {
     audio(); stilte("koor"); const mijn = ++bezig;
-    zegGroot(r.woord, "nooit letterlijk gezegd · dan maar woord voor woord");
+    zegGroot(r.woord, "nooit letterlijk gezegd · dan maar woord voor woord", V(0, 4.2, -8.5));
     let laatste = null;
     for (const stuk of r.ketting) {
       let buf = null, s = null;
@@ -581,20 +314,20 @@ const K = {
     if (laatste) { await wacht(400); await slijt(laatste, mijn, groot); }
   },
   async gesproken(tekst, eigen) {
-    if (eigen) { speel(eigen, KATHEDER.clone().add(new THREE.Vector3(0, .1, -.4)), { gain: .7, nat: 1.3, soort: "koor" }); puls(KATHEDER, 2); }
-    if (!tekst) { zegGroot("…", "de zaal verstond je niet"); return; }
-    zegGroot(tekst, "de Kamer zoekt…");
+    const P = V(0, 4.2, -8.5);
+    if (eigen) { speel(eigen, KATHEDER.clone().add(V(0, .1, -.4)), { gain: .7, nat: 1.3, soort: "koor" }); puls(KATHEDER, 2); }
+    if (!tekst) { zegGroot("…", "de zaal verstond je niet", P); return; }
+    const sid = this.stand === "zinnen" && soortVan(tekst);
+    if (sid) return this.zinnen(sid, tekst);           // 'waarom…?' → de Kamer antwoordt met haar waarom-zinnen
+    zegGroot(tekst, "de Kamer zoekt…", P);
     const r = await fetch(`/kamer/zoek?gesproken=1&ui=vr&w=${encodeURIComponent(tekst)}`).then(r => r.json()).catch(() => ({ fout: "offline" }));
-    if (r.fout) { zegGroot(tekst, r.schors ? "de vergadering is geschorst" : r.fout); if (r.schors) voorzitter("schors", 1, ++bezig); return; }
-    if (r.stilte) { zegGroot("…", "de zaal verstond je niet"); return; }
+    if (r.fout) { zegGroot(tekst, r.schors ? "de vergadering is geschorst" : r.fout, P); if (r.schors) voorzitter("schors", 1, ++bezig); return; }
+    if (r.stilte) { zegGroot("…", "de zaal verstond je niet", P); return; }
     if (r.modus === "ketting") return this.ketting(r);
     this.koor(r.woord, null, `${(r.totaal || 0).toLocaleString("nl-NL")}× ${r.woord.includes(" ") ? "letterlijk " : ""}gezegd`, r.stemmen);
   },
-  klik() {},
-  tik() {},
-  stop() { stilte(); },
+  stop() { stilte(); lessenaar.m.visible = false; knop.visible = false; lamp.visible = false; },
 };
-
 async function voorzitter(soort, max, mijn, samen = false) {
   const v = pakket.voorzitter?.[soort]; if (!v || !v.stemmen.length) return;
   const ids = schud(v.stemmen).slice(0, max), bufs = ids.map(id => laad(id).catch(() => null));
@@ -604,78 +337,239 @@ async function voorzitter(soort, max, mijn, samen = false) {
     const z = zetelVan({ id: ids[i], ...stemmen()[ids[i]] }, "voorzitter");
     speel(buf, z.pos, { soort: "koor", nat: .4 }); puls(z.pos, 1.4);
     naam(z.pos, kaal(stemmen()[ids[i]]?.spreker) + " · voorzitter");
-    eind = Math.max(eind, ac.currentTime + buf.duration);
+    eind = Math.max(eind, kern.ac.currentTime + buf.duration);
     await wacht(samen ? 520 : buf.duration * 1000 + 250);
   }
-  await wacht(Math.max(0, eind - ac.currentTime) * 1000);
+  await wacht(Math.max(0, eind - kern.ac.currentTime) * 1000);
 }
 
 // ═════════════════════════════════════════════════════════════════════
-//  II · ARCHIEF — de ruimte van uitspraken
+//  II · ARCHIEF — alle uitspraken als sterren, in vijf ordeningen
+//    onderwerp  waarover (Gemini-embeddings → UMAP, 14 thema's)
+//    zinnen     hele zinnen, elke soort een eigen sterrenstelsel (vragen, waarom, ik wil, uitroepen…)
+//    partijen   wie: de partijen in een hoefijzer van links naar rechts, elk Kamerlid een knoopje sterren;
+//               met de woordparen van Vlag en het spel 'links of rechts?'
+//    gevoel     hoe (zeven polen in een kring; elke uitspraak zakt naar de polen die eraan trekken)   · onder 'meer'
+//    tijd       wanneer (een rivier: elk thema een baan, je loopt van oud naar nieuw)                  · onder 'meer'
+//  Niet elke ster hoort in elke ordening: woorden in onderwerp/gevoel/tijd, zinnen in zinnen, alles in partijen.
 // ═════════════════════════════════════════════════════════════════════
-const S = 5.5;                                   // meters per standaarddeviatie
-let punten = new THREE.Points(), puntIds = [], puntPos = [], themaLabels = [], themaPos = [], ster = null;
+let punten = new THREE.Points(), puntIds = [], puntPos = [], lagen = {}, ster = null, overgang = null, zichtbaar = null;
+const labels = { onderwerp: [], gevoel: [], tijd: [], zinnen: [], partijen: [] };     // [{m, pos, ids, kleur}]
+const BASIS_LAGEN = ["onderwerp", "zinnen", "partijen"], MEER_LAGEN = ["gevoel", "tijd"];
+const POOLKLEUR = { kwaad: "#ff6b5b", grof: "#ff9f43", spot: "#e8d35a", grappig: "#7fe3c4", geraakt: "#7fb4ff", plechtig: "#c9b6ff", ontwijkend: "#9a948a" };
+const S = 5.5, R_GEVOEL = 7.5, L_TIJD = 40, R_ZIN = 9, R_PARTIJ = 8.5;
+const LINKS = new THREE.Color("#e2775f"), RECHTS = new THREE.Color("#6f9ee8"), MIDDEN_K = new THREE.Color("#c9c2b6");
+const partijVan = s => (s?.spreker || "").match(/\(([^)]*)\)\s*$/)?.[1];
+const lrVan = id => pakket.lr?.[partijVan(stemmen()[id])];
+const isWoord = id => { const s = stemmen()[id]; return !s.soort && !s.vlag; };
+const lrKleur = lr => lr == null ? new THREE.Color(.5, .48, .45) : MIDDEN_K.clone().lerp(lr < 0 ? LINKS : RECHTS, Math.min(1, Math.abs(lr) / .6));
+const vlagIds = w => puntIds.filter(id => stemmen()[id].vlag && stemmen()[id].woord === w);
+const soortNaam = sid => pakket.zinsoorten?.find(z => z.id === sid)?.naam || sid;
+function etiket(tekst, onder, kleur, b = 3.4) {
+  const m = tekstVlak(b, .62, 1024);
+  schrijf(m, [{ tekst, grootte: 82, serif: true, stijl: "italic", kleur }, ...(onder ? [{ tekst: onder, grootte: 26, kleur: "#8d867a", spatie: 4 }] : [])]);
+  m.visible = false; scene.add(m); return m;
+}
 function bouwArchief() {
-  const r = pakket.ruimte; if (!r?.plekken) return;
-  const kleuren = r.clusters.map((c, i) => new THREE.Color().setHSL(i / r.clusters.length, .45, .68));
-  const pos = [], kl = [], gr = [];
-  for (const [id, p] of Object.entries(r.plekken)) {
-    if (!stemmen()[id]) continue;
-    const v = new THREE.Vector3(p.pos[0] * S, 1.5 + p.pos[1] * 1.5, p.pos[2] * S);
-    puntIds.push(id); puntPos.push(v); pos.push(v.x, v.y, v.z);
-    const k = kleuren[p.cluster]; kl.push(k.r, k.g, k.b); gr.push(.09 + Math.random() * .05);
+  const r = pakket.ruimte || {}, gv = pakket.gevoel || {};
+  puntIds = Object.keys(stemmen());
+  const n = puntIds.length, hash = (id, k) => ((fnv(id + k) % 1000) / 1000 - .5);
+  const kl = c => new THREE.Color().setHSL(c / Math.max(1, r.clusters?.length || 1), .45, .68);
+  const nieuw = () => [new Float32Array(n * 3), new Float32Array(n * 3)];
+  const grootte0 = puntIds.map(id => stemmen()[id].soort ? .13 + Math.random() * .05 : .09 + Math.random() * .05);
+  const zicht = f => Float32Array.from(puntIds, (id, i) => f(id) ? grootte0[i] : 0);
+  // partijen eerst: wie in een ordening niet meedoet, wacht onzichtbaar op zijn plek in het hoefijzer
+  // het hoefijzer zoals de zaal vanaf de katheder: links in je linkeroor, rechts in je rechteroor
+  const [pp, pk] = nieuw();
+  const partijen = Object.keys(pakket.lr || {}).filter(p => puntIds.some(id => partijVan(stemmen()[id]) === p)).sort((a, b) => pakket.lr[a] - pakket.lr[b]);
+  const pc = {};
+  partijen.forEach((p, k) => { const th = (-.43 + .86 * k / Math.max(1, partijen.length - 1)) * Math.PI; pc[p] = V(Math.sin(th) * R_PARTIJ, 1.6 + (k % 2) * .55, -Math.cos(th) * R_PARTIJ); });
+  pc.overig = V(0, 1.2, 6.5);
+  const pv = id => pc[partijVan(stemmen()[id])] ? partijVan(stemmen()[id]) : "overig";
+  const tel = {}; for (const id of puntIds) tel[pv(id)] = (tel[pv(id)] || 0) + 1;
+  const straal = p => Math.min(2, .45 + .08 * Math.sqrt(tel[p] || 1));
+  puntIds.forEach((id, i) => {
+    const s = stemmen()[id], p = pv(id), wie = kaal(s.spreker), rc = straal(p);
+    const knoop = V(hash(wie, "a"), hash(wie, "b") * .8, hash(wie, "c")).multiplyScalar(rc * 1.5);    // elk Kamerlid een knoopje
+    pc[p].clone().add(knoop).add(V(hash(id, "x"), hash(id, "y"), hash(id, "z")).multiplyScalar(.36)).toArray(pp, i * 3);
+    (p === "overig" ? new THREE.Color(.5, .48, .45) : lrKleur(pakket.lr[p])).toArray(pk, i * 3);
+  });
+  for (const p of [...partijen, "overig"]) {
+    if (!tel[p]) continue;
+    labels.partijen.push({ m: etiket(p === "overig" ? "kabinet · voorzitter" : p, `${tel[p]}`, p === "overig" ? "#8d867a" : "#" + lrKleur(pakket.lr[p]).getHexString(), p === "overig" ? 3 : 2.2),
+      pos: pc[p].clone().add(V(0, straal(p) + .9, 0)), ids: puntIds.filter(id => pv(id) === p) });
   }
+  labels.partijen.push({ m: etiket("links", "", "#e2775f", 3), pos: V(-R_PARTIJ - 3, 4.6, -1.5), ids: [] });
+  labels.partijen.push({ m: etiket("rechts", "", "#6f9ee8", 3), pos: V(R_PARTIJ + 3, 4.6, -1.5), ids: [] });
+  const plekOfHoefijzer = (arr, i, v) => (v ? v.toArray(arr, i * 3) : arr.set(pp.subarray(i * 3, i * 3 + 3), i * 3));
+  // onderwerp
+  const [o, ok] = nieuw();
+  puntIds.forEach((id, i) => {
+    const p = isWoord(id) && r.plekken?.[id];
+    plekOfHoefijzer(o, i, p ? V(p.pos[0] * S, 1.5 + p.pos[1] * 1.5, p.pos[2] * S) : isWoord(id) ? V(hash(id, "x") * 3, 1.5 + hash(id, "y"), hash(id, "z") * 3) : null);
+    (p ? kl(p.cluster) : new THREE.Color(.6, .6, .6)).toArray(ok, i * 3);
+  });
+  for (const c of r.clusters || []) {
+    const pos = V(c.pos[0] * S, 1.5 + c.pos[1] * 1.5 + 1.1, c.pos[2] * S);
+    labels.onderwerp.push({ m: etiket(c.naam, `${c.n} uitspraken`, "#" + kl(c.id).getHexString()), pos, ids: puntIds.filter(id => r.plekken?.[id]?.cluster === c.id) });
+  }
+  // zinnen: elke soort zin een spiraalstelsel, in een kring om je heen
+  const [zp, zk] = nieuw();
+  const zs = (pakket.zinsoorten || []).filter(z => puntIds.some(id => stemmen()[id].soort === z.id));
+  const zc = zs.map((z, k) => { const a = k / zs.length * Math.PI * 2; return V(Math.sin(a) * R_ZIN, 2.1 + (k % 2) * 1.5, -Math.cos(a) * R_ZIN); });
+  const zkl = k => new THREE.Color().setHSL((k / Math.max(1, zs.length) + .08) % 1, .5, .68);
+  puntIds.forEach((id, i) => plekOfHoefijzer(zp, i, null));
+  zs.forEach((z, k) => {
+    const ids = puntIds.filter(id => stemmen()[id].soort === z.id), as = V(1, 0, 0).applyAxisAngle(V(0, 1, 0), k);
+    ids.forEach((id, j) => {
+      const f = (j + .5) / ids.length, rr = .35 + 2.3 * Math.sqrt(f), th = rr * 2.1 + (j % 2) * Math.PI + hash(id, "t") * .7;
+      V(Math.cos(th) * rr, hash(id, "h") * .3, Math.sin(th) * rr).applyAxisAngle(as, .45 + hash(z.id, "a") * .5).add(zc[k]).toArray(zp, puntIds.indexOf(id) * 3);
+      zkl(k).lerp(MIDDEN_K, hash(id, "k") + .5 > .8 ? .5 : 0).toArray(zk, puntIds.indexOf(id) * 3);
+    });
+    labels.zinnen.push({ m: etiket(z.naam, `${ids.length} zinnen`, "#" + zkl(k).getHexString(), 3), pos: zc[k].clone().add(V(0, 2.8, 0)), ids });
+  });
+  // gevoel: zeven polen in een kring om het midden
+  const polen = (pakket.polen || []).slice(0, 7), anker = polen.map((p, i) => { const a = i / polen.length * Math.PI * 2; return V(Math.sin(a), 0, -Math.cos(a)); });
+  const [gp, gk] = nieuw();
+  puntIds.forEach((id, i) => {
+    const s = isWoord(id) && gv[id];
+    if (!s) { plekOfHoefijzer(gp, i, isWoord(id) ? V(hash(id, "x") * 1.5, .5, hash(id, "z") * 1.5) : null); new THREE.Color(.35, .35, .35).toArray(gk, i * 3); return; }
+    const v = V(); let som = 0, best = 0;
+    polen.forEach((p, k) => { const x = Math.max(0, s[k] - .12); v.addScaledVector(anker[k], x); som += x; if (s[k] > s[best]) best = k; });
+    v.multiplyScalar(R_GEVOEL / (som + .2));          // de ruis eraf: wie nergens uitspringt, blijft zakelijk in het midden
+    const wolk = .7 + 2.6 * Math.max(0, .35 - som);       // het zakelijke midden is een wolk, geen paal
+    v.x += hash(id, "x") * wolk; v.z += hash(id, "z") * wolk; v.y = 1.0 + (s[7] ?? .5) * 1.6 + hash(id, "y") * .5;
+    v.toArray(gp, i * 3);
+    (s[best] >= .4 ? new THREE.Color(POOLKLEUR[polen[best]]) : new THREE.Color(.55, .53, .5)).toArray(gk, i * 3);
+  });
+  polen.forEach((p, k) => {
+    const ids = puntIds.filter(id => { const s = gv[id]; return s && s[k] >= .5 && s[k] === Math.max(...s.slice(0, 7)); });
+    labels.gevoel.push({ m: etiket(p, `${ids.length} uitspraken`, POOLKLEUR[p]), pos: anker[k].clone().multiplyScalar(R_GEVOEL + 1.2).add(V(0, 2.6, 0)), ids });
+  });
+  const zakelijk = puntIds.filter(id => gv[id] && Math.max(...gv[id].slice(0, 7)) < .3);
+  if (polen.length) labels.gevoel.push({ m: etiket("zakelijk", `${zakelijk.length} uitspraken`, "#8d867a", 2.6), pos: V(0, 4.2, 0), ids: zakelijk });
+  // tijd: een rivier van oud (achter je) naar nieuw (voor je), elk thema een baan
+  // de as is spreektijd, geen kalender: elke uitspraak evenveel ruimte, drukke maanden worden lang
+  const woordIds = puntIds.filter(isWoord);
+  const t = woordIds.map(id => +new Date(stemmen()[id].moment || 0)).filter(Boolean).sort((a, b) => a - b);
+  const t0 = t[0], t1 = t.at(-1), banen = r.clusters?.length || 1;
+  const [tp] = nieuw();
+  const rang = ms => { let lo = 0, hi = t.length; while (lo < hi) { const m = (lo + hi) >> 1; if (t[m] < ms) lo = m + 1; else hi = m; } return lo; };
+  const zVan = ms => L_TIJD / 2 - rang(ms) / Math.max(1, t.length - 1) * L_TIJD;
+  puntIds.forEach((id, i) => {
+    if (!isWoord(id)) return plekOfHoefijzer(tp, i, null);
+    const ms = +new Date(stemmen()[id].moment || t0), c = r.plekken?.[id]?.cluster ?? banen / 2;
+    V((c - (banen - 1) / 2) * 1.25 + hash(id, "x") * .5, 1.15 + hash(id, "y") * .9, zVan(ms) + hash(id, "z") * .3).toArray(tp, i * 3);
+  });
+  for (const c of r.clusters || []) labels.tijd.push({ m: etiket(c.naam, "", "#" + kl(c.id).getHexString(), 1.25), pos: V((c.id - (banen - 1) / 2) * 1.25, .35, L_TIJD / 2 + 1.5), ids: puntIds.filter(id => r.plekken?.[id]?.cluster === c.id), plat: true });
+  for (let d = new Date(new Date(t0).getFullYear(), new Date(t0).getMonth() + 1, 1); +d <= t1; d.setMonth(d.getMonth() + 1)) {
+    const ms = +d, ids = woordIds.filter(id => { const x = +new Date(stemmen()[id].moment); return x >= ms && x < ms + 31 * 864e5; });
+    if (ids.length < 3) continue;
+    labels.tijd.push({ m: etiket(datum(d, { month: "long", year: "numeric" }), `${ids.length}`, "#c9c2b6", 3), pos: V(-(banen / 2) * 1.25 - 2.2, 2.2, zVan(ms)), ids });
+  }
+  const woord = zicht(isWoord);
+  lagen = {
+    onderwerp: [o, ok, woord], gevoel: [gp, gk, woord], tijd: [tp, ok, woord],
+    zinnen: [zp, zk, zicht(id => !!stemmen()[id].soort)], partijen: [pp, pk, zicht(() => true)],
+  };
+  A.zcentra = zc;
+  for (const [laag, ls] of Object.entries(labels)) for (const l of ls) { l.m.position.copy(l.pos); l.laag = laag; }
   const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute("aKleur", new THREE.Float32BufferAttribute(kl, 3));
-  g.setAttribute("aGrootte", new THREE.Float32BufferAttribute(gr, 1));
-  punten = new THREE.Points(g, new THREE.ShaderMaterial({
-    uniforms: { ...U },
-    vertexShader: `attribute vec3 aKleur; attribute float aGrootte; varying vec3 vW; varying vec3 vK;
-      void main() { vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; vK = aKleur; vec4 mv = viewMatrix * w;
-        gl_Position = projectionMatrix * mv; gl_PointSize = clamp(aGrootte * 1100. / -mv.z, 2., 70.); }`,
-    fragmentShader: `${ECHO} varying vec3 vW; varying vec3 vK;
-      void main() { float r = length(gl_PointCoord - .5); if (r > .5) discard;
-        float a = clamp(.16 + uBasis * 2. + echo(vW) * 1.3, 0., 1.) * smoothstep(.5, .05, r);
-        gl_FragColor = vec4(mix(vec3(.94, .91, .86), vK, .55) * a, 1.); }`,
-    blending: THREE.AdditiveBlending, depthWrite: false, transparent: true,
-  }));
-  scene.add(punten);
-  for (const c of r.clusters) {
-    const m = tekstVlak(4, .7, 1024);
-    schrijf(m, [{ tekst: c.naam.toUpperCase(), grootte: 70, spatie: 14 }, { tekst: `${c.n} uitspraken`, grootte: 30, kleur: "#8d867a", spatie: 4 }]);
-    const p = new THREE.Vector3(c.pos[0] * S, 1.5 + c.pos[1] * 1.5 + 1.1, c.pos[2] * S);
-    m.position.copy(p); m.userData.cluster = c; scene.add(m); themaLabels.push(m); themaPos.push(p);
-  }
+  g.setAttribute("position", new THREE.Float32BufferAttribute(o.slice(), 3));
+  g.setAttribute("aKleur", new THREE.Float32BufferAttribute(ok.slice(), 3));
+  g.setAttribute("aGrootte", new THREE.Float32BufferAttribute(woord.slice(), 1));
+  punten = new THREE.Points(g, stippenMateriaal()); punten.visible = false; punten.frustumCulled = false; scene.add(punten);
+  puntPos = puntIds.map((id, i) => V().fromArray(o, i * 3));
+  zichtbaar = woord;
 }
 const vloer = (() => {   // een zachte cirkel aan je voeten, zodat je weet waar boven en onder is
-  const s = []; for (const r of [.45, 1.4]) { const pts = []; for (let i = 0; i <= 48; i++) { const a = i / 48 * Math.PI * 2; pts.push([Math.cos(a) * r, .01, Math.sin(a) * r]); } poly(pts, s); }
+  const s = []; for (const r of [.45, 1.4]) poly(cirkel(V(), r, .01), s);
   const m = lijnen(s, new THREE.LineBasicMaterial({ color: 0x3a362f })); rig.add(m); m.visible = false; return m;
 })();
+
+// het bord van Vlag: in de ordening 'partijen' staat het als een lessenaar voor je
+const bord = new Paneel(.9, .56, 1024);
+function vulBord() {
+  const paren = (pakket.vlag?.paren || []).filter(([a, b]) => vlagIds(a).length + vlagIds(b).length >= 3).slice(0, 10);
+  bord.zet([{ tekst: "WOORDKEUZE ALS VLAG", grootte: 30, spatie: 10, na: 2 },
+    { tekst: "kies een paar: wie zegt welk woord, links of rechts van je?", grootte: 24, kleur: "#8d867a", serif: true, stijl: "italic" }],
+    [...paren.map(([a, b], i) => ({ tekst: `${a} · ${b}`, grootte: 25, italic: true, x: 40 + (i % 2) * 482, y: 132 + Math.floor(i / 2) * 64, w: 462, h: 54, actie: () => A.vlag(a, b) })),
+      ...(paren.length ? [{ tekst: "▶  LINKS OF RECHTS?  · speel", vol: true, grootte: 28, x: 40, y: 470, w: 944, h: 72, actie: () => Spel.start() }] : [])]);
+}
+
 const A = {
-  laatst: new Map(), tik0: 0, baken0: 0,
+  laag: "onderwerp", meer: false, alleenSterren: false, laatst: new Map(), tik0: 0, baken0: 0, zcentra: [],
   begin() {
-    rig.position.set(0, 0, 10); rig.rotation.set(0, 0, 0);
-    U.uBasis.value = .0; zaal.visible = false; punten.visible = true; vloer.visible = true;
-    for (const l of themaLabels) l.visible = true;
-    ++bezig; this.menu(); paneelVoor(.8, .3);
+    U.uBasis.value = 0; zaal.visible = false; punten.visible = true; vloer.visible = true;
+    vulBord(); this.ordening(this.laag, true);
+    bouwMenu(); toonMenu();
   },
-  menu() {
-    paneel.zet([{ tekst: "HET ARCHIEF", grootte: 30, spatie: 8 },
-      { tekst: "loop naar een thema · trigger op een stip = luisteren · kies een uitspraak voor een sterrenbeeld", grootte: 22, kleur: "#8d867a" }],
-      [...voorbeeldKnoppen(150, v => this.sterrenbeeld(v.woord)),
-        { tekst: "↻  andere", x: 60, y: 440, w: 442, h: 70, grootte: 26, actie: () => this.menu() },
-        ...(stemAan() ? [{ tekst: "●  SPREEK", x: 522, y: 440, w: 442, h: 70, grootte: 26, vol: true, actie: () => schakelSpreken() }] : []),
-        ...modusKnoppen(540)]);
+  plekVoor(laag) {
+    if (laag === "gevoel") plaats(V(0, 0, 0), labels.gevoel[0]?.pos || V(0, 0, -5));
+    else if (laag === "tijd") plaats(V(0, 0, L_TIJD / 2 + 4), V(0, 0, 0));
+    else if (laag === "zinnen") plaats(V(0, 0, 0), this.zcentra[0] || V(0, 0, -5));
+    else if (laag === "partijen") plaats(V(0, 0, 0), V(0, 0, -10));
+    else plaats(V(0, 0, 10), V(0, 0, 0));
+    rig.position.y = 0;
+    if (laag === "partijen") { bord.m.position.set(0, 1.02, -1.0).applyMatrix4(rig.matrixWorld); bord.m.rotation.set(-.95, rig.rotation.y, 0, "YXZ"); }
   },
-  // dichtbij fluisteren de uitspraken; ver weg roept elk thema af en toe
-  tik(nu) {
-    if (!ac || !punten.visible) return;
+  // van de ene ordening naar de andere: de sterren vliegen in drie seconden naar hun nieuwe plek
+  ordening(laag, meteen = false) {
+    if (!lagen[laag]) return;
+    Spel.stop();
+    this.laag = laag; if (ster) { scene.remove(ster); ster = null; }
+    const at = punten.geometry.attributes;
+    overgang = { t0: klok(), duur: meteen ? 0 : 2.8, van: [at.position.array.slice(), at.aKleur.array.slice(), at.aGrootte.array.slice()], naar: lagen[laag] };
+    zichtbaar = lagen[laag][2];
+    this.plekVoor(laag); this.etiketten();
+    if (!meteen) {
+      puls(hoofd(), 2.5);
+      zegGroot({ onderwerp: "waarover", gevoel: "hoe", tijd: "wanneer", zinnen: "hele zinnen", partijen: "wie" }[laag],
+        { onderwerp: "geordend naar onderwerp", gevoel: "geordend naar toon · zo leest een machine de Kamer", tijd: "van oud naar nieuw · elk thema een baan",
+          zinnen: "elke soort zin een sterrenstelsel · loop erheen en luister", partijen: "van links naar rechts, zoals de zaal · elk Kamerlid een knoopje sterren" }[laag]);
+      setTimeout(() => { groot.material.opacity = 0; }, 3800);
+    }
+    bouwMenu();
+  },
+  etiketten() {
+    for (const [laag, ls] of Object.entries(labels)) for (const l of ls) l.m.visible = modus === "archief" && laag === this.laag && !this.alleenSterren;
+    bord.m.visible = modus === "archief" && this.laag === "partijen" && !this.alleenSterren && !Spel.aan;
+  },
+  menuRij: () => [
+    ...BASIS_LAGEN.map(l => ({ tekst: l.toUpperCase(), gekozen: A.laag === l, actie: () => A.ordening(l) })),
+    { tekst: A.meer ? "MEER ▴" : "MEER ▾", gekozen: !A.meer && MEER_LAGEN.includes(A.laag), dim: !A.meer, actie: () => { A.meer = !A.meer; bouwMenu(); } },
+  ],
+  menuRij2: () => A.meer ? [
+    ...MEER_LAGEN.map(l => ({ tekst: l.toUpperCase(), gekozen: A.laag === l, actie: () => A.ordening(l) })),
+    { tekst: A.alleenSterren ? "✦ WOORDEN TONEN" : "✦ ALLEEN STERREN", actie: () => { A.alleenSterren = !A.alleenSterren; A.etiketten(); if (A.alleenSterren) { verbergNamen(); kaart.material.opacity = 0; } bouwMenu(); } },
+  ] : null,
+  tik(nu, dt) {
+    Spel.tik(nu);
+    if (overgang) {
+      const f = overgang.duur ? Math.min(1, (nu - overgang.t0) / overgang.duur) : 1, e = f < .5 ? 4 * f * f * f : 1 - Math.pow(-2 * f + 2, 3) / 2;
+      const at = punten.geometry.attributes, pa = at.position, ka = at.aKleur, ga = at.aGrootte;
+      for (let i = 0; i < pa.array.length; i++) {
+        pa.array[i] = overgang.van[0][i] + (overgang.naar[0][i] - overgang.van[0][i]) * e;
+        ka.array[i] = overgang.van[1][i] + (overgang.naar[1][i] - overgang.van[1][i]) * e;
+      }
+      for (let i = 0; i < ga.array.length; i++) ga.array[i] = overgang.van[2][i] + (overgang.naar[2][i] - overgang.van[2][i]) * e;
+      pa.needsUpdate = ka.needsUpdate = ga.needsUpdate = true;
+      for (let i = 0; i < puntPos.length; i++) puntPos[i].fromArray(pa.array, i * 3);
+      if (f >= 1) { overgang = null; punten.geometry.computeBoundingSphere(); }
+    }
     camera.getWorldPosition(_p);
-    if (nu - this.tik0 > .25) {
+    for (const l of labels[this.laag]) {
+      if (!l.m.visible) continue;
+      const d = l.pos.distanceTo(_p);
+      l.m.material.opacity = THREE.MathUtils.clamp(1.15 - d / 26, .22, .9);
+      l.m.scale.setScalar(THREE.MathUtils.clamp(d / 9, .55, 1.7));
+      if (l.plat) { l.m.rotation.set(-Math.PI / 2, 0, 0); } else kijkNaar(l.m);
+    }
+    if (!kern.ac || overgang || Spel.aan) return;
+    if (nu - this.tik0 > .25) {          // dichtbij fluisteren de uitspraken
       this.tik0 = nu;
       const dichtbij = [];
-      for (let i = 0; i < puntPos.length; i++) { const d = puntPos[i].distanceToSquared(_p); if (d < 3.4 * 3.4) dichtbij.push([d, i]); }
+      for (let i = 0; i < puntPos.length; i++) { if (!zichtbaar[i]) continue; const d = puntPos[i].distanceToSquared(_p); if (d < 3.4 * 3.4) dichtbij.push([d, i]); }
       dichtbij.sort((a, b) => a[0] - b[0]);
       const spelend = [...actief].filter(v => v.soort === "fluister").length;
       for (const [, i] of dichtbij.slice(0, 7)) {
@@ -686,33 +580,35 @@ const A = {
         laad(id).then(buf => {
           if (modus !== "archief") return;
           speel(buf, puntPos[i], { soort: "fluister", gain: .9, ref: .9, rolloff: 1.5, nat: .2 });
-          puls(puntPos[i], .9); naam(puntPos[i], kaal(stemmen()[id].spreker), 1.8);
+          puls(puntPos[i], .9); if (!this.alleenSterren) naam(puntPos[i], kaal(stemmen()[id].spreker), 1.8);
         }).catch(() => {});
         break;
       }
     }
-    if (nu - this.baken0 > 2.6 && themaPos.length) {
+    if (nu - this.baken0 > 2.6) {         // ver weg roept elk baken (thema, stelsel, partij, maand) af en toe
       this.baken0 = nu;
-      const ver = themaPos.map((p, i) => [p.distanceTo(_p), i]).filter(([d]) => d > 5);
+      const ver = labels[this.laag].filter(l => l.ids?.length && l.pos.distanceTo(_p) > 5);
       if (!ver.length) return;
-      const [, ci] = kies(ver), leden = puntIds.filter(id => pakket.ruimte.plekken[id].cluster === themaLabels[ci].userData.cluster.id);
-      const id = kies(leden);
+      const l = kies(ver), id = kies(l.ids);
       laad(id).then(buf => {
         if (modus !== "archief") return;
-        speel(buf, themaPos[ci], { soort: "baken", gain: .55, filter: 2400, ref: 3.5, rolloff: .7, nat: 1 });
-        puls(themaPos[ci], .7);
+        speel(buf, l.pos, { soort: "baken", gain: .55, filter: 2400, ref: 3.5, rolloff: .7, nat: 1 });
+        puls(l.pos, .7);
       }).catch(() => {});
     }
   },
   klik(ray) {
-    punten.geometry.computeBoundingSphere();
+    if (Spel.aan) { Spel.kies(Math.sign(ray.ray.direction.dot(Spel.rechts)) || 1); return true; }
     ray.params.Points.threshold = .28;
-    const hit = ray.intersectObject(punten)[0];
+    const hit = ray.intersectObject(punten).find(h => zichtbaar[h.index]);
     if (!hit) return false;
-    const id = puntIds[hit.index], pos = puntPos[hit.index];
+    const id = puntIds[hit.index], pos = puntPos[hit.index], s = stemmen()[id];
     laad(id).then(buf => { speel(buf, pos, { soort: "koor", gain: 1.3, nat: .2, ref: 1.4 }); puls(pos, 1.8); }).catch(() => {});
-    const c = pakket.ruimte.clusters[pakket.ruimte.plekken[id].cluster];
-    toonKaart(id, c ? `thema: ${c.naam}` : "");
+    if (!this.alleenSterren) {
+      const c = pakket.ruimte?.clusters?.[pakket.ruimte.plekken?.[id]?.cluster];
+      kaartVan(id, this.laag === "gevoel" ? gelezen(id) : s.soort ? `zin · ${soortNaam(s.soort)}` : this.laag === "partijen" ? (partijVan(s) || "kabinet of voorzitter") + (s.vlag ? ` · zegt “${s.woord}”` : "")
+        : c ? `thema: ${c.naam}` : "");
+    }
     return true;
   },
   // alle uitspraken die passen bij wat je zei of koos: na elkaar, met een lijn ertussen
@@ -720,55 +616,197 @@ const A = {
     audio(); const mijn = ++bezig; stilte("koor");
     const norm = t => (t || "").toLowerCase().normalize("NFC").replace(/[^\p{L}\p{N} ]+/gu, " ").replace(/\s+/g, " ").trim();
     const q = norm(tekst), woorden = q.split(" ").filter(w => w.length > 2);
-    const score = id => {
-      const s = stemmen()[id], t = norm(s.tekst), w = norm(s.woord);
-      return (w === q ? 5 : 0) + (t.includes(q) ? 3 : 0) + woorden.filter(x => t.includes(x)).length / Math.max(1, woorden.length);
-    };
-    const kandidaten = puntIds.map((id, i) => [score(id), i]).filter(([s]) => s > .99).sort((a, b) => b[0] - a[0]).slice(0, 10).map(([, i]) => i);
-    camera.getWorldPosition(_p); camera.getWorldQuaternion(_q); _f.set(0, 0, -1).applyQuaternion(_q);
-    zegGroot(tekst, kandidaten.length ? `${kandidaten.length} keer in het archief` : "niet in dit archief", _p.clone().addScaledVector(_f, 6).add(new THREE.Vector3(0, 1.2, 0)));
+    const score = id => { const s = stemmen()[id], t = norm(s.tekst), w = norm(s.woord); return (w === q ? 5 : 0) + (t.includes(q) ? 3 : 0) + woorden.filter(x => t.includes(x)).length / Math.max(1, woorden.length); };
+    const kand = puntIds.map((id, i) => [zichtbaar[i] ? score(id) : 0, i]).filter(([s]) => s > .99).sort((a, b) => b[0] - a[0]).slice(0, 10).map(([, i]) => i);
+    if (this.laag === "tijd") kand.sort((a, b) => puntPos[b].z - puntPos[a].z);     // in de tijd: van oud naar nieuw
+    if (this.laag === "partijen") kand.sort((a, b) => (lrVan(puntIds[a]) ?? 9) - (lrVan(puntIds[b]) ?? 9));   // van links naar rechts
+    zegGroot(tekst, kand.length ? `${kand.length} keer in het archief` : "niet in dit archief", voorJe(6, 1.2));
     if (ster) { scene.remove(ster); ster = null; }
-    if (!kandidaten.length) return;
-    const seg = []; for (let k = 0; k < kandidaten.length - 1; k++) seg.push(...puntPos[kandidaten[k]].toArray(), ...puntPos[kandidaten[k + 1]].toArray());
+    if (!kand.length) return;
+    const seg = []; for (let k = 0; k < kand.length - 1; k++) seg.push(...puntPos[kand[k]].toArray(), ...puntPos[kand[k + 1]].toArray());
     ster = lijnen(seg, lijnMateriaal(0x7fe3c4, 0)); scene.add(ster);
-    for (const i of kandidaten) {
+    for (const i of kand) {
       if (mijn !== bezig) return;
       const buf = await laad(puntIds[i]).catch(() => null); if (!buf) continue;
       speel(buf, puntPos[i], { soort: "koor", gain: 1.2, ref: 2.5, rolloff: .8, nat: .4 }); puls(puntPos[i], 2.2);
-      naam(puntPos[i], kaal(stemmen()[puntIds[i]].spreker), 3);
+      if (!this.alleenSterren) naam(puntPos[i], kaal(stemmen()[puntIds[i]].spreker), 3);
       await wacht(buf.duration * 1000 * .7 + 250);
     }
   },
-  async gesproken(tekst, eigen) {
-    if (eigen) { camera.getWorldPosition(_p); speel(eigen, _p.clone().add(new THREE.Vector3(0, -.2, -.5)), { gain: .6, nat: 1.4 }); puls(_p, 2); }
-    if (tekst) this.sterrenbeeld(tekst);
+  // Vlag: eerst het ene woord, dan het andere; elke stem klinkt vanaf zijn partij, van links naar rechts
+  async vlag(a, b) {
+    audio(); stilte("koor"); const mijn = ++bezig;
+    for (const w of [a, b]) {
+      const ids = vlagIds(w).sort((x, y) => (lrVan(x) ?? 0) - (lrVan(y) ?? 0));
+      zegGroot(w, `${ids.length} stemmen · ${w === a ? a + " · " + b : "en dan " + b}`, voorJe(7, 2.4));
+      for (const id of ids) {
+        const buf = await laad(id).catch(() => null);
+        if (mijn !== bezig) return;
+        if (!buf) continue;
+        const s = stemmen()[id], pos = puntPos[puntIds.indexOf(id)];
+        speel(buf, pos, { soort: "koor", vanaf: Math.max(0, s.w0 - .08), duur: s.w1 - s.w0 + .25, gain: 1.5, ref: 3, rolloff: .6, nat: .3 });
+        puls(pos, 1.6); naam(pos, `${w} · ${partijVan(s)}`, 2.4);
+        await wacht(560);
+      }
+      await wacht(1100);
+    }
   },
-  stop() { stilte(); if (ster) { scene.remove(ster); ster = null; } },
+  async gesproken(tekst, eigen) {
+    if (eigen) { const p = hoofd(); speel(eigen, p.clone().add(V(0, -.2, -.5)), { gain: .6, nat: 1.4 }); puls(p, 2); }
+    if (tekst) this.sterrenbeeld(tekst); else zegGroot("…", "niet verstaan", voorJe(6, 1.2));
+  },
+  stop() { stilte(); Spel.stop(); bord.m.visible = false; if (ster) { scene.remove(ster); ster = null; } punten.visible = false; vloer.visible = false; for (const ls of Object.values(labels)) for (const l of ls) l.m.visible = false; },
 };
+
+// ═════════════════════════════════════════════════════════════════════
+//  LINKS OF RECHTS? — in de ordening 'partijen'. Een woord komt recht op je af, uit een mond die je
+//  niet ziet; sla het met je controller naar links of rechts (of trigger, stick, ←/→). Dan vliegt de
+//  stem naar zijn echte plek in het hoefijzer en zegt het daar nog eens. Twaalf woorden, en wat
+//  je inschatting over je zegt.
+// ═════════════════════════════════════════════════════════════════════
+const blok = tekstVlak(1.2, .34, 1024); blok.visible = false; blok.material.opacity = 1; scene.add(blok);
+const Spel = {
+  aan: false, rondes: [], i: 0, uitslag: [], stand: null, rechts: V(1, 0, 0), lijn: null,
+  start() {
+    const paren = pakket.vlag?.paren || [];
+    const verwacht = id => { const w = stemmen()[id].woord, p = paren.find(x => x.includes(w)); return p ? (p[0] === w ? -1 : 1) : 0; };
+    const pool = puntIds.filter(id => stemmen()[id].vlag && Math.abs(lrVan(id) ?? 0) >= .25);
+    const verrassend = schud(pool.filter(id => Math.sign(lrVan(id)) !== verwacht(id))), gewoon = schud(pool.filter(id => Math.sign(lrVan(id)) === verwacht(id)));
+    const v = verrassend.slice(0, 6);
+    this.rondes = schud([...v, ...gewoon.slice(0, 12 - v.length)]);
+    if (!this.rondes.length) return;
+    audio(); stilte("koor"); ++bezig; verbergMenu(); kaart.material.opacity = 0;
+    this.aan = true; this.i = 0; this.uitslag = [];
+    invoer.lopen = false; invoer.draaien = false; Object.assign(hintTekst, HINTS.spel); toonHints(12);
+    A.plekVoor("partijen"); A.etiketten();
+    zegGroot("links of rechts?", "een woord komt op je af · sla het naar links of rechts", voorJe(7, 2.2));
+    const mijn = bezig; setTimeout(() => { if (this.aan && mijn === bezig) this.ronde(); }, 3200);
+  },
+  async ronde() {
+    if (!this.aan) return;
+    if (this.i >= this.rondes.length) return this.einde();
+    const id = this.rondes[this.i], s = stemmen()[id], mijn = bezig;
+    groot.material.opacity = 0;
+    schrijf(blok, [{ tekst: s.woord, grootte: s.woord.length > 16 ? 74 : 96, serif: true, stijl: "italic", kleur: "#efe8dc" }]);
+    const h = hoofd(); camera.getWorldQuaternion(_q); const vooruit = V(0, 0, -1).applyQuaternion(_q); vooruit.y = 0; vooruit.normalize();
+    this.rechts = V(-vooruit.z, 0, vooruit.x);
+    this.van = h.clone().addScaledVector(vooruit, 14).setY(h.y + .3); this.naar = h.clone().addScaledVector(vooruit, .95).setY(h.y - .12);
+    this.id = id; this.t0 = klok(); this.duur = 2.4; this.stand = "komt"; this.stem = null;
+    blok.position.copy(this.van); blok.material.opacity = 1; blok.visible = true;
+    for (const c of controllers) c.userData.vorigP = null;
+    const buf = await laad(id).catch(() => null);
+    if (mijn !== bezig || !this.aan) return;
+    if (!buf) { this.i++; return this.ronde(); }
+    const vanaf = Math.max(0, s.w0 - 1.1);
+    this.stem = speel(buf, blok.position, { soort: "spel", vanaf, duur: Math.min(buf.duration - vanaf, s.w1 - vanaf + .6), gain: 1.4, ref: 2, nat: .25 });
+  },
+  tik(nu) {
+    if (!this.aan) return;
+    if (this.stand === "komt") {
+      const f = Math.min(1, (nu - this.t0) / this.duur), e = 1 - Math.pow(1 - f, 3);
+      blok.position.lerpVectors(this.van, this.naar, e); kijkNaar(blok);
+      if (this.stem) zetPanner(this.stem.p, blok.position);        // recht voor je: je oren verraden niets
+      if (f >= 1) this.stand = "wacht";
+    }
+    if (this.stand === "komt" || this.stand === "wacht") {
+      if (this.stand === "wacht") blok.position.y = this.naar.y + Math.sin(nu * 2.2) * .03;
+      if (nu - this.t0 > .8) this.zwaai(nu);
+    }
+    if (this.stand === "vliegt") {
+      const f = Math.min(1, (nu - this.t1) / .45);
+      blok.position.lerpVectors(this.weg0, this.weg1, f); blok.material.opacity = 1 - f;
+      if (f >= 1) { blok.visible = false; this.stand = "toon"; this.toon(); }
+    }
+  },
+  // een zwaai: de controller beweegt snel opzij, dicht bij je lijf; of de stick ver naar links of rechts
+  zwaai(nu) {
+    for (const c of controllers) {
+      if (!c.userData.bron) continue;
+      const p = c.getWorldPosition(V()), vorig = c.userData.vorigP, dt = nu - (c.userData.vorigT || nu);
+      c.userData.vorigP = p; c.userData.vorigT = nu;
+      const ax = c.userData.bron.gamepad?.axes;
+      if (ax && ax.length >= 4 && Math.abs(ax[2]) > .85) return this.kies(Math.sign(ax[2]), c);
+      if (!vorig || dt <= 0 || dt > .1) continue;
+      const zij = p.clone().sub(vorig).divideScalar(dt).dot(this.rechts);
+      if (Math.abs(zij) > 1.7 && p.distanceTo(hoofd()) < 1.3) return this.kies(Math.sign(zij), c);
+    }
+  },
+  kies(kant, c = null) {
+    if (!this.aan || (this.stand !== "komt" && this.stand !== "wacht")) return;
+    tril(c, 1, 70);
+    this.stand = "vliegt"; this.t1 = klok(); this.kant = kant;
+    this.weg0 = blok.position.clone(); this.weg1 = blok.position.clone().addScaledVector(this.rechts, kant * 3.5).add(V(0, .5, 0));
+    klank(blok.position, "tik", 1.3);
+    if (this.stem) try { this.stem.bron.stop(); } catch {}
+  },
+  async toon() {
+    const id = this.id, s = stemmen()[id], lr = lrVan(id), goed = Math.sign(lr) === this.kant, pos = puntPos[puntIds.indexOf(id)], mijn = bezig;
+    this.uitslag.push({ id, kant: this.kant, lr, goed });
+    klank(pos, goed ? "ding" : "fout"); puls(pos, 2.8); puls(pos, 1.2, .4);
+    this.lijn = lijnen([...hoofd().add(V(0, -.35, 0)).toArray(), ...pos.toArray()], lijnMateriaal(goed ? 0x7fe3c4 : 0xff6b5b, .7)); scene.add(this.lijn);
+    naam(pos, `${kaal(s.spreker)} · ${partijVan(s)}`, 3.6);
+    const n = this.uitslag.filter(u => u.goed).length;
+    zegGroot(`${n} / ${this.uitslag.length}`, `“${s.woord}” — ${partijVan(s)}, ${lr < 0 ? "links" : "rechts"}${goed ? "" : " · mis"}`, voorJe(7, 2.4));
+    const buf = await laad(id).catch(() => null);
+    if (buf && this.aan && mijn === bezig) {
+      const vanaf = Math.max(0, s.w0 - 1.1);
+      speel(buf, pos, { soort: "spel", vanaf, duur: Math.min(buf.duration - vanaf, s.w1 - vanaf + .8), gain: 1.7, ref: 3, rolloff: .6, nat: .35 });
+    }
+    await wacht(3300);
+    if (this.lijn) { scene.remove(this.lijn); this.lijn = null; }
+    if (!this.aan || mijn !== bezig) return;
+    this.i++; this.ronde();
+  },
+  einde() {
+    const u = this.uitslag, n = u.filter(x => x.goed).length, mis = u.filter(x => !x.goed);
+    const rechtser = mis.filter(x => x.kant > 0).length, linkser = mis.length - rechtser;
+    const bias = mis.length < 2 ? "je zat er bijna nooit naast"
+      : rechtser > linkser * 1.5 ? "als je mis zat, schatte je mensen rechtser in dan ze zijn"
+      : linkser > rechtser * 1.5 ? "als je mis zat, schatte je mensen linkser in dan ze zijn" : "je missers vielen naar beide kanten";
+    this.stop();
+    zegGroot(`${n} van ${u.length}`, bias, voorJe(7, 2.2));
+    toonKaart([{ tekst: "LINKS OF RECHTS?", grootte: 30, spatie: 6, na: 10 },
+      { tekst: "Een woord is een vlag, maar niet iedereen zwaait met die van zijn eigen kant.", grootte: 34, serif: true, max: 4, na: 14 },
+      ...mis.slice(0, 3).map(x => ({ tekst: `“${stemmen()[x.id].woord}” — ${kaal(stemmen()[x.id].spreker)} (${partijVan(stemmen()[x.id])})`, grootte: 25, kleur: "#8d867a", max: 1 }))], null, 16);
+    A.etiketten();
+  },
+  stop() {
+    if (!this.aan && !blok.visible) return;
+    this.aan = false; this.stand = null; blok.visible = false; stilte("spel");
+    if (this.lijn) { scene.remove(this.lijn); this.lijn = null; }
+    invoer.lopen = true; invoer.draaien = true; Object.assign(hintTekst, HINTS.archief);
+  },
+};
+addEventListener("keydown", e => {
+  if (!Spel.aan || e.repeat) return;
+  if (e.key === "ArrowLeft") Spel.kies(-1);
+  if (e.key === "ArrowRight") Spel.kies(1);
+});
 
 // ═════════════════════════════════════════════════════════════════════
 //  III · GEHOOR — donker, iedereen praat, jij zoekt één stem met je hoofd
 // ═════════════════════════════════════════════════════════════════════
+const intro = new Paneel(.84, .5, 1024);
 const G = {
-  doel: null, gevonden: 0, t0: 0, ronde: 0, babbel0: 0, herhaal: 0, actief: false, pool: [],
+  doel: null, gevonden: 0, t0: 0, ronde: 0, babbel0: 0, herhaal: 0, actief: false, pool: [], missers: 0,
   begin() {
-    rig.position.set(0, 0, -5.2); rig.rotation.set(0, 0, 0);
-    zaal.visible = true; punten.visible = false; vloer.visible = false; for (const l of themaLabels) l.visible = false;
-    U.uBasis.value = .03; this.actief = false; ++bezig;
-    this.pool = Object.keys(stemmen());
-    paneel.zet([{ tekst: "GEHOOR", grootte: 34, spatie: 10 },
-      { tekst: "De hele Kamer praat door elkaar. Eén stem zegt steeds hetzelfde.", grootte: 25, kleur: "#c9c2b6", serif: true },
-      { tekst: "Doe je ogen dicht. Draai je hoofd tot je hem verstaat: wie je aankijkt, hoor je.", grootte: 25, kleur: "#c9c2b6", serif: true },
-      { tekst: "Wijs hem aan met de trigger. Knijp om met je stok te tikken.", grootte: 25, kleur: "#c9c2b6", serif: true }],
-      [{ tekst: "BEGIN", x: 312, y: 360, w: 400, h: 84, grootte: 32, vol: true, actie: () => this.nieuweRonde() }, ...modusKnoppen(540)]);
-    paneelVoor(.85, .2);
+    plaats(V(0, 0, -5.2), C);
+    zaal.visible = true; U.uBasis.value = .03; this.actief = false;
+    this.pool = Object.keys(stemmen()).filter(isWoord);
+    intro.zet([{ tekst: "GEHOOR", grootte: 36, spatie: 12, na: 10 },
+      { tekst: "De hele Kamer praat door elkaar. Eén stem zegt steeds hetzelfde.", grootte: 30, kleur: "#c9c2b6", serif: true, na: 2 },
+      { tekst: "Doe je ogen dicht. Draai je hoofd tot je hem verstaat: wie je aankijkt, hoor je.", grootte: 30, kleur: "#c9c2b6", serif: true, na: 2 },
+      { tekst: "Wijs hem aan met de trigger. Knijp om met je stok te tikken: dan zie je de zaal even.", grootte: 30, kleur: "#c9c2b6", serif: true }],
+      [{ tekst: "BEGIN", x: 312, y: 470, w: 400, h: 96, grootte: 34, vol: true, actie: () => this.nieuweRonde() }]);
+    intro.kopY = 70;
+    intro.m.position.copy(voorJe(1.1, -.1)); kijkNaar(intro.m); intro.m.visible = true; intro.m.scale.setScalar(renderer.xr.isPresenting ? .8 : 1);
   },
+  menuRij: () => [{ tekst: "NIEUWE STEM", vol: true, actie: () => { verbergMenu(); G.nieuweRonde(); } }, { tekst: "TOON DE ZAAL", actie: () => { verbergMenu(); for (const z of schud(zetels).slice(0, 12)) puls(z.pos, 1.2, Math.random() * .6); } }],
   nieuweRonde() {
-    audio(); stilte(); paneel.m.visible = false; kaart.material.opacity = 0; groot.material.opacity = 0;
-    const mijn = ++bezig; this.ronde = mijn;
+    audio(); stilte(); intro.m.visible = false; kaart.material.opacity = 0; groot.material.opacity = 0;
+    const mijn = ++bezig; this.ronde = mijn; this.missers = 0;
     const v = kies(pakket.voorbeelden.filter(v => v.stemmen.length >= 2));
-    const leden = zetels.filter(z => z.soort === "lid");
-    this.doel = { woord: v.woord, id: kies(v.stemmen), zetel: kies(leden) };
+    this.doel = { woord: v.woord, id: kies(v.stemmen), zetel: kies(zetels.filter(z => z.soort === "lid")) };
     this.uitzonderen = new Set(v.stemmen);
     this.actief = true; this.t0 = klok(); this.herhaal = klok() + 3;
     U.uBasis.value = 0;
@@ -776,7 +814,8 @@ const G = {
     setTimeout(() => { if (this.ronde === mijn) groot.material.opacity = 0; }, 4200);
   },
   tik(nu) {
-    if (!this.actief || !ac) return;
+    if (!this.actief || !kern.ac) return;
+    const ac = kern.ac;
     if (nu - this.babbel0 > .11) {                  // het geroezemoes: steeds iemand anders, overal
       this.babbel0 = nu;
       const n = [...actief].filter(v => v.soort === "babbel").length;
@@ -792,226 +831,115 @@ const G = {
       this.herhaal = nu + 2.4 + Math.random() * 1.6;
       laad(this.doel.id).then(buf => { if (this.actief) speel(buf, this.doel.zetel.pos, { soort: "doel", gain: .95, nat: .25, ref: 1.6 }); }).catch(() => {});
     }
-    // aandacht: wie je aankijkt is helder en luid, de rest dof
     camera.getWorldPosition(_p); camera.getWorldQuaternion(_q); _f.set(0, 0, -1).applyQuaternion(_q);
-    for (const v of actief) {
+    for (const v of actief) {                     // aandacht: wie je aankijkt is helder en luid, de rest dof
       if (v.soort !== "babbel" && v.soort !== "doel") continue;
-      const cos = _u.copy(v.pos).sub(_p).normalize().dot(_f);
-      const f = THREE.MathUtils.smoothstep(cos, .86, .985);
+      const f = THREE.MathUtils.smoothstep(_u.copy(v.pos).sub(_p).normalize().dot(_f), .86, .985);
       v.g.gain.setTargetAtTime(v.basis * (.2 + 1.0 * f), ac.currentTime, .06);
       v.lp.frequency.setTargetAtTime(650 + 13000 * f * f, ac.currentTime, .06);
     }
   },
-  klik(ray) {
+  klik(ray, c) {
     if (!this.actief) return false;
     const d = this.doel.zetel.pos.clone().sub(ray.ray.origin).normalize();
     const hoek = THREE.MathUtils.radToDeg(Math.acos(Math.min(1, d.dot(ray.ray.direction))));
-    if (hoek > 11) { klik(ray.ray.origin.clone().addScaledVector(ray.ray.direction, 4), "mis"); return true; }
-    this.vind(); return true;
+    if (hoek > 11) {
+      this.missers++; kern.tril(c, .8, 90);
+      klank(ray.ray.origin.clone().addScaledVector(ray.ray.direction, 4), "mis");
+      if (this.missers === 3) zegGroot(`“${this.doel.woord}”`, "luister: wie je recht aankijkt, klinkt helder");
+      return true;
+    }
+    kern.tril(c, 1, 160); this.vind(); return true;
   },
   async vind() {
     this.actief = false; this.gevonden++;
     const sec = Math.round(klok() - this.t0), mijn = ++bezig;
-    for (const v of actief) if (v.soort === "babbel") v.g.gain.setTargetAtTime(0, ac.currentTime, .25);
-    U.uBasis.value = .03;
+    for (const v of actief) if (v.soort === "babbel") v.g.gain.setTargetAtTime(0, kern.ac.currentTime, .25);
+    U.uBasis.value = .03; klank(this.doel.zetel.pos, "ding");
     puls(this.doel.zetel.pos, 3.5); puls(this.doel.zetel.pos, 1.5, .5);
-    camera.getWorldPosition(_p);                     // kaartje tussen jou en de stem in, op leesafstand
-    const richting = this.doel.zetel.pos.clone().sub(_p).normalize();
-    toonKaart(this.doel.id, `gevonden in ${sec} s · ${this.gevonden} gevonden`, _p.clone().addScaledVector(richting, 1.6));
-    kaartTot = klok() + 9;
-    // en dan zegt de hele Kamer het na
+    const p = hoofd(), richting = this.doel.zetel.pos.clone().sub(p).normalize();
+    kaartVan(this.doel.id, `gevonden in ${sec} s · ${this.gevonden} gevonden`, p.clone().addScaledVector(richting, 1.6), 9);
     const v = pakket.voorbeelden.find(x => x.woord === this.doel.woord);
     await wacht(1200);
     if (mijn !== bezig) return;
     stilte("babbel");
     await K.koor(this.doel.woord, v.stemmen, "", null);
-    if (mijn !== bezig && bezig !== mijn + 1) return;
-    paneel.zet([{ tekst: `GEVONDEN · ${sec} s`, grootte: 34, spatie: 8 },
-      { tekst: `${kaal(stemmen()[this.doel.id]?.spreker)}: “${this.doel.woord}”`, grootte: 28, serif: true, kleur: "#c9c2b6" }],
-      [{ tekst: "VOLGENDE STEM", x: 262, y: 300, w: 500, h: 84, grootte: 30, vol: true, actie: () => this.nieuweRonde() }, ...modusKnoppen(540)]);
-    paneelVoor(.85, .2);
+    if (bezig !== mijn + 1) return;
+    intro.zet([{ tekst: `GEVONDEN · ${sec} s`, grootte: 36, spatie: 8, na: 10 },
+      { tekst: `${kaal(stemmen()[this.doel.id]?.spreker)}: “${this.doel.woord}”`, grootte: 32, serif: true, kleur: "#c9c2b6" }],
+      [{ tekst: "VOLGENDE STEM", x: 262, y: 300, w: 500, h: 96, grootte: 32, vol: true, actie: () => this.nieuweRonde() }]);
+    intro.m.position.copy(voorJe(1.1, -.1)); kijkNaar(intro.m); intro.m.visible = true;
   },
-  gesproken() {},
-  stop() { this.actief = false; stilte(); },
+  stop() { this.actief = false; stilte(); intro.m.visible = false; },
 };
 
 // ═════════════════════════════════════════════════════════════════════
-//  besturing: controllers (trigger, knijpen, A/X, B/Y, sticks) of muis en toetsen
+//  het polsmenu, de hints, en de verbinding met de motor
 // ═════════════════════════════════════════════════════════════════════
 const MODI = { katheder: K, archief: A, gehoor: G };
-const raycaster = new THREE.Raycaster();
-const controllers = [0, 1].map(i => {
-  const c = renderer.xr.getController(i);
-  const g = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0, -1)]);
-  const straal = new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0x7fe3c4, transparent: true, opacity: .5 }));
-  straal.scale.z = 2.5; c.add(straal); c.userData.straal = straal;
-  c.addEventListener("connected", e => { c.userData.bron = e.data; });
-  c.addEventListener("disconnected", () => { c.userData.bron = null; });
-  c.addEventListener("selectstart", () => { raycaster.setFromXRController(c); kiezen(raycaster); });
-  c.addEventListener("squeezestart", () => tikStok(c));
-  rig.add(c); return c;
-});
-function kiezen(ray) {
-  audio();
-  if (paneel.m.visible) {
-    const hit = ray.intersectObject(paneel.m)[0];
-    if (hit) { const i = paneel.raak(hit.uv); if (i >= 0) paneel.knoppen[i].actie(); return; }
-  }
-  MODI[modus]?.klik?.(ray);
+const UITLEG = { katheder: "roep vanaf de katheder", archief: "loop door de uitspraken", gehoor: "zoek één stem in het rumoer" };
+function bouwMenu() {
+  if (!modus) return;
+  const m = MODI[modus], k = [];
+  k.push(...rij(["katheder", "archief", "gehoor"].map(x => ({ tekst: x.toUpperCase(), gekozen: modus === x, actie: () => start(x) })), 140, 92));
+  if (m.menuRij) k.push(...rij(m.menuRij(), 256, 92));
+  const r2 = m.menuRij2?.(); if (r2) k.push(...rij(r2, 372, 92));
+  k.push(...rij([{ tekst: "⟲ OPNIEUW", actie: () => start(modus) }, { tekst: "◼ NAAR DE LOBBY", actie: () => stoppen() }], 488, 92));
+  const mic = stem.staat === "aan" ? (navigator.onLine ? "microfoon aan · SPREEK-knop of A/X ingedrukt" : "microfoon aan, maar offline")
+    : stem.staat === "geweigerd" ? "microfoon geweigerd · zet hem aan in de browser" : "microfoon uit";
+  k.push(...rij([{ tekst: mic, grootte: 24, dim: true, geen: stem.staat === "aan", italic: false, ...(stem.staat !== "aan" ? { actie: async () => { await micAan(); bouwMenu(); K.lees?.(); } , tekst: "🎙 MICROFOON AANZETTEN" } : {}) }], 610, 80));
+  menu.zet([{ tekst: "ECHOKAMER", grootte: 30, spatie: 12, na: 0 }, { tekst: UITLEG[modus], grootte: 26, kleur: "#8d867a", serif: true, stijl: "italic" }], k);
 }
-function tikStok(c) {
-  audio();
-  const pos = new THREE.Vector3();
-  if (c) { c.getWorldPosition(pos); pos.y = Math.max(.05, pos.y - .9); } else { camera.getWorldPosition(pos); pos.y = .1; }
-  klik(pos, "tik"); puls(pos, modus === "gehoor" ? 1.6 : 1.2);
-}
-let spreekt = false;
-async function schakelSpreken(aan = !spreekt) {
-  if (aan === spreekt || !stemAan()) return;
-  spreekt = aan;
-  if (aan) { stilte("koor"); ++bezig; begSpreken(); }
-  else { const r = await eindSpreken(); if (r) MODI[modus]?.gesproken?.(r.tekst, r.eigen); }
-}
-const vorige = new Map();
-function knoppenXR() {
-  for (const c of controllers) {
-    const bron = c.userData.bron, gp = bron?.gamepad; if (!gp) continue;
-    const was = vorige.get(c) || [];
-    const nu = gp.buttons.map(b => b.pressed);
-    if (nu[4] && !was[4]) schakelSpreken(true);          // A / X ingedrukt: spreken
-    if (!nu[4] && was[4]) schakelSpreken(false);
-    if (nu[5] && !was[5]) { if (paneel.m.visible && modus !== "katheder") paneel.m.visible = false; else { MODI[modus].menu?.(); paneelVoor(); } }
-    vorige.set(c, nu);
-  }
-}
-// lopen en draaien
-let draaiKlaar = true;
-function bewegen(dt) {
-  if (renderer.xr.isPresenting) {
-    for (const c of controllers) {
-      const bron = c.userData.bron, ax = bron?.gamepad?.axes; if (!ax || ax.length < 4) continue;
-      const [x, y] = [ax[2], ax[3]];
-      if (bron.handedness === "left" && Math.hypot(x, y) > .15) loop(x, -y, dt);
-      if (bron.handedness === "right") {
-        if (Math.abs(x) > .7 && draaiKlaar) { draai(-Math.sign(x) * Math.PI / 6); draaiKlaar = false; }
-        if (Math.abs(x) < .3) draaiKlaar = true;
-        if (modus === "archief" && Math.abs(y) > .2) rig.position.y = THREE.MathUtils.clamp(rig.position.y - y * dt * 1.2, -4, 5);
-      }
-    }
-  } else {
-    const x = (toets.d ? 1 : 0) - (toets.a ? 1 : 0), y = (toets.w ? 1 : 0) - (toets.s ? 1 : 0);
-    if (x || y) loop(x, y, dt);
-    if (modus === "archief") rig.position.y += ((toets.e ? 1 : 0) - (toets.q ? 1 : 0)) * dt * 1.2;
-  }
-}
-function loop(x, y, dt) {
-  if (modus === "katheder") return;               // achter de katheder blijf je staan
-  camera.getWorldQuaternion(_q); _f.set(0, 0, -1).applyQuaternion(_q); _f.y = 0; _f.normalize();
-  _u.set(-_f.z, 0, _f.x);
-  rig.position.addScaledVector(_f, y * dt * 1.8).addScaledVector(_u, x * dt * 1.8);
-}
-function draai(hoek) {
-  camera.getWorldPosition(_p);
-  rig.position.sub(_p).applyAxisAngle(new THREE.Vector3(0, 1, 0), hoek).add(_p);
-  rig.rotation.y += hoek;
-}
-// zonder bril: slepen = kijken, WASD = lopen, klik = kiezen
-const toets = {}; let kijk = { yaw: 0, pitch: 0 }, sleep = null;
-addEventListener("keydown", e => {
-  if (!modus || renderer.xr.isPresenting) return;
-  const k = e.key.toLowerCase(); toets[k] = true;
-  if (e.code === "Space") { e.preventDefault(); if (!e.repeat) schakelSpreken(true); }
-  if (k === "g" && !e.repeat) tikStok(null);
-  if (k === "m" && !e.repeat) { if (paneel.m.visible && modus !== "katheder") paneel.m.visible = false; else { MODI[modus].menu?.(); paneelVoor(1.1, .2); } }
-  if (k === "escape") stoppen();
-});
-addEventListener("keyup", e => { toets[e.key.toLowerCase()] = false; if (e.code === "Space" && modus) schakelSpreken(false); });
-canvas.addEventListener("pointerdown", e => { sleep = { x: e.clientX, y: e.clientY, bewogen: 0 }; canvas.setPointerCapture(e.pointerId); });
-canvas.addEventListener("pointermove", e => {
-  const muis = new THREE.Vector2(e.clientX / innerWidth * 2 - 1, -e.clientY / innerHeight * 2 + 1);
-  if (!sleep) { raycaster.setFromCamera(muis, camera); const h = paneel.m.visible && raycaster.intersectObject(paneel.m)[0]; paneel.zweef(h ? paneel.raak(h.uv) : -1); return; }
-  const dx = e.clientX - sleep.x, dy = e.clientY - sleep.y; sleep.x = e.clientX; sleep.y = e.clientY; sleep.bewogen += Math.abs(dx) + Math.abs(dy);
-  kijk.yaw -= dx * .004; kijk.pitch = THREE.MathUtils.clamp(kijk.pitch - dy * .004, -1.3, 1.3);
-  camera.rotation.set(kijk.pitch, kijk.yaw, 0, "YXZ");
-});
-canvas.addEventListener("pointerup", e => {
-  if (sleep && sleep.bewogen < 6) { raycaster.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, -e.clientY / innerHeight * 2 + 1), camera); kiezen(raycaster); }
-  sleep = null;
-});
-
-// ═════════════════════════════════════════════════════════════════════
-//  de lus
-// ═════════════════════════════════════════════════════════════════════
-let vorigeT = klok();
-renderer.setAnimationLoop(() => {
-  const nu = klok(), dt = Math.min(.1, nu - vorigeT); vorigeT = nu;
-  U.uTijd.value = nu;
-  if (modus) {
-    bewegen(dt);
-    if (renderer.xr.isPresenting) {
-      knoppenXR();
-      for (const c of controllers) {          // stralen: alleen zichtbaar als ze iets raken (in gehoor: nooit)
-        raycaster.setFromXRController(c);
-        const h = paneel.m.visible && raycaster.intersectObject(paneel.m)[0];
-        c.userData.straal.visible = modus !== "gehoor" || !!h;
-        c.userData.straal.scale.z = h ? h.distance : 2.5;
-        if (h) paneel.zweef(paneel.raak(h.uv));
-      }
-    }
-    MODI[modus].tik?.(nu, dt);
-    camera.getWorldPosition(_p);
-    for (const m of namen) {     // naamkaartjes: altijd leesbaar, ook achter in de zaal
-      const f = (nu - m.userData.t) / m.userData.duur;
-      m.material.opacity = f < 0 || f > 1 ? 0 : Math.min(1, (1 - f) * 2.2) * .9;
-      if (m.material.opacity) { kijkNaar(m); m.scale.setScalar(Math.max(1, m.position.distanceTo(_p) / 4.5)); }
-    }
-    if (kaart.material.opacity && nu > kaartTot) kaart.material.opacity = Math.max(0, kaart.material.opacity - dt);
-    if (groot.material.opacity) kijkNaar(groot);
-    if (modus === "archief") {
-      camera.getWorldPosition(_p);
-      themaLabels.forEach((l, i) => { const d = themaPos[i].distanceTo(_p); l.material.opacity = THREE.MathUtils.clamp(1.1 - d / 22, .18, .85); kijkNaar(l); });
-    }
-    if (ac) luisteraar();
-  }
-  renderer.render(scene, camera);
-});
+invoer.menu = () => { bouwMenu(); toonMenu(); };
+invoer.kies = (ray, c) => MODI[modus]?.klik?.(ray, c);
+invoer.stok = pos => { audio(); klank(pos, "tik"); puls(pos, modus === "gehoor" ? 1.6 : 1.2); };
+invoer.spreek = aan => aan ? startSpreken(false) : (opname && !opname.knop && stopSpreken());
+invoer.tik = (nu, dt) => { MODI[modus]?.tik?.(nu, dt); lampTik(); };
+invoer.terug = () => stoppen();
+const HINTS = {
+  katheder: { left: ["X vast · spreek", "Y · menu", "knijp · tik met je stok"], right: ["trigger · kies op de lessenaar", "A vast · spreek", "of raak SPREEK aan"] },
+  archief: { left: ["stick · lopen", "Y · menu (ordening)", "X vast · spreek"], right: ["trigger · luister naar een ster", "stick · draai · op en neer", "B · menu"] },
+  spel: { left: ["zwaai opzij · links of rechts", "of stick opzij"], right: ["zwaai opzij · links of rechts", "of trigger links/rechts"] },
+  gehoor: { left: ["stick · lopen", "Y · menu", "knijp · tik met je stok"], right: ["trigger · wijs de stem aan", "knijp · tik met je stok", "B · menu"] },
+};
 
 // ═════════════════════════════════════════════════════════════════════
 //  starten, stoppen, lobby
 // ═════════════════════════════════════════════════════════════════════
-function hud(t) { $("hud").textContent = t; $("hud").hidden = !t || renderer.xr.isPresenting; }
 async function start(m) {
   audio();
   if (modus) MODI[modus].stop?.();
-  modus = m; kaart.material.opacity = 0; groot.material.opacity = 0;
+  modus = m; ++bezig; opname = null;
+  kaart.material.opacity = 0; groot.material.opacity = 0; verbergMenu(); verbergNamen();
   if (ster) { scene.remove(ster); ster = null; }
-  if (!renderer.xr.isPresenting) { kijk = { yaw: 0, pitch: m === "katheder" ? -.12 : 0 }; camera.rotation.set(kijk.pitch, 0, 0, "YXZ"); camera.position.set(0, 1.6, 0); }
+  invoer.lopen = m !== "katheder"; invoer.vliegen = m === "archief"; invoer.stralen = m !== "gehoor";
+  naamStijl.schaal = m === "archief" ? .55 : 1; naamStijl.serif = m === "archief";
+  Object.assign(hintTekst, HINTS[m]); toonHints(22);
   await MODI[m].begin();
 }
 async function betreden(m) {
   if (!pakket) return;
-  audio();
-  if ($("stemaan").checked && !mic) micToestemming();      // niet wachten: de VR-sessie moet in dezelfde klik starten
   $("lobby").hidden = true;
-  if (navigator.xr && await navigator.xr.isSessionSupported?.("immersive-vr").catch(() => false)) {
-    try {
-      const sessie = await navigator.xr.requestSession("immersive-vr", { optionalFeatures: ["local-floor", "bounded-floor", "hand-tracking"] });
-      await renderer.xr.setSession(sessie);
-      sessie.addEventListener("end", stoppen);
-      camera.rotation.set(0, 0, 0);
-    } catch (e) { console.warn("geen VR-sessie:", e); }
-  }
-  if (!renderer.xr.isPresenting) hud("slepen = kijken · WASD = lopen · klik = kiezen · G = tikken · M = menu · spatie = spreken · Esc = terug");
+  await bril(stoppen);
   start(m);
 }
 function stoppen() {
   if (modus) MODI[modus].stop?.();
-  modus = null; ++bezig; $("lobby").hidden = false; $("hud").hidden = true;
-  if (renderer.xr.isPresenting) renderer.xr.getSession()?.end();
-  if (zaaltoon) zaaltoon.gain.gain.value = .05;
+  modus = null; ++bezig; $("lobby").hidden = false;
+  uitBril(); toonMic();
 }
 for (const b of document.querySelectorAll("[data-modus]")) b.addEventListener("click", () => betreden(b.dataset.modus));
-$("stemaan").addEventListener("change", async e => { if (e.target.checked && !(await micToestemming())) { e.target.checked = false; $("stand").textContent = "Geen microfoon: geef toestemming in de browser."; } });
+function toonMic() {
+  const b = $("mic"), s = stem.staat;
+  b.classList.toggle("aan", s === "aan");
+  b.textContent = s === "aan" ? "🎙 microfoon staat aan" : s === "vraagt" ? "🎙 even toestemming geven…" : s === "geweigerd" ? "🎙 microfoon geweigerd · probeer opnieuw" : "🎙 microfoon aanzetten";
+  $("micuitleg").textContent = s === "aan" ? (navigator.onLine ? "Druk achter de katheder op SPREEK, of houd A/X ingedrukt, en roep iets." : "Je bent offline: je eigen stem werkt pas weer met internet.")
+    : s === "geweigerd" ? "De browser gaf geen toegang. Op de Quest: Instellingen → Privacy → Microfoon, of het slotje naast het adres."
+    : "Optioneel: met je eigen stem roep je iets de Kamer in (online). Zonder microfoon werkt alles ook.";
+}
+$("mic").addEventListener("click", async () => { stem.staat = "vraagt"; toonMic(); await micAan(); toonMic(); });
+toonMic();
+micAlsToegestaan().then(toonMic);
 
 // pakket laden, en alles offline beschikbaar maken via de service worker
 async function laden() {
@@ -1019,7 +947,8 @@ async function laden() {
   catch { $("stand").textContent = "Het pakket kon niet laden. Ben je online geweest op deze bril?"; return; }
   bouwArchief();
   const n = Object.keys(pakket.stemmen).length;
-  $("stand").innerHTML = `<b>${n.toLocaleString("nl-NL")}</b> stemmen · <b>${pakket.voorbeelden.length}</b> uitspraken · ${pakket.ruimte?.clusters?.length || 0} thema's`;
+  const nz = Object.values(pakket.stemmen).filter(s => s.soort).length;
+  $("stand").innerHTML = `<b>${n.toLocaleString("nl-NL")}</b> stemmen · <b>${nz}</b> hele zinnen · ${pakket.ruimte?.clusters?.length || 0} thema's`;
   if (!("serviceWorker" in navigator)) return;
   const reg = await navigator.serviceWorker.register("/kamer/vr/sw.js", { scope: "/kamer/vr/" }).catch(() => null);
   if (!reg) return;
@@ -1031,4 +960,4 @@ async function laden() {
   (navigator.serviceWorker.controller || reg.active)?.postMessage({ soort: "bewaar", ids: Object.keys(pakket.stemmen) });
 }
 laden();
-window.ek = { pakket: () => pakket, start, betreden, K, A, G, puls, zetels };   // voor de console
+window.ek = { pakket: () => pakket, start, betreden, K, A, G, Spel, puls, zetels, stem, startSpreken, stopSpreken, menu, kern };   // voor de console

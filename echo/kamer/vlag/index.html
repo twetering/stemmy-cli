@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#050506">
+<title>Vlag · Echokamer</title>
+<style>
+  :root { --ink:#efe8dc; --dim:#8d867a; --faint:#3a362f; --bg:#050506; --groen:#7fe3c4; --links:#e2775f; --rechts:#6f9ee8;
+    --serif:"Iowan Old Style","Didot",Georgia,"Noto Serif",serif; --sans:ui-sans-serif,system-ui,-apple-system,"Helvetica Neue",sans-serif; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; background:var(--bg); color:var(--ink); font-family:var(--sans); }
+  main { max-width:1100px; margin:0 auto; padding:6vh 22px 60px; }
+  h1 { font-family:var(--serif); font-weight:400; letter-spacing:.5em; margin:0 0 .25em; font-size:clamp(30px,4.6vw,56px); text-align:center; }
+  .sub { font-family:var(--serif); font-style:italic; color:var(--dim); margin:0 auto 4vh; font-size:clamp(16px,1.6vw,21px); text-align:center; max-width:36em; line-height:1.5; }
+  nav { display:flex; justify-content:center; gap:10px; margin-bottom:4vh; }
+  nav button, .knop { font:inherit; font-size:12px; letter-spacing:.24em; text-transform:uppercase; color:var(--ink); background:none; cursor:pointer;
+    border:1px solid rgba(239,232,220,.4); border-radius:999px; padding:12px 20px; }
+  nav button.aan, nav button:hover, .knop:hover, .knop:focus-visible { border-color:var(--groen); color:var(--groen); outline:none; }
+  .knop:disabled { opacity:.35; cursor:default; }
+  #paren { display:flex; flex-wrap:wrap; gap:8px; justify-content:center; margin-bottom:5vh; }
+  #paren button { font-family:var(--serif); font-size:15px; color:var(--dim); background:none; border:1px solid var(--faint); border-radius:999px; padding:7px 14px; cursor:pointer; }
+  #paren button.aan { color:var(--ink); border-color:var(--ink); }
+  #paren button i { font-style:normal; color:var(--faint); margin:0 .35em; }
+  .woord { font-family:var(--serif); font-size:clamp(28px,4vw,48px); display:flex; align-items:baseline; gap:.5em; }
+  .woord small { font-family:var(--sans); font-size:12px; letter-spacing:.14em; color:var(--dim); }
+  .veld { position:relative; height:240px; margin:6px 0; }
+  .veld::after { content:""; position:absolute; left:0; right:0; top:50%; border-top:1px solid var(--faint); }
+  .as { position:relative; height:66px; border-top:1px solid #15161a; }
+  .as span { position:absolute; top:6px; transform:translateX(-50%); font-size:10px; letter-spacing:.08em; color:var(--dim); white-space:nowrap; text-align:center; }
+  .as b { position:absolute; top:50px; font-size:10px; letter-spacing:.3em; color:var(--faint); font-weight:400; }
+  .balk { position:absolute; width:14px; transform:translateX(-50%); border-radius:3px; opacity:.28; }
+  .stem { position:absolute; width:18px; height:18px; margin:-9px 0 0 -9px; border-radius:50%; border:1px solid var(--ink); background:var(--bg); cursor:pointer; transition:transform .15s, background .15s; }
+  .stem:hover, .stem.klinkt { transform:scale(1.6); background:var(--ink); }
+  .knoppen { display:flex; flex-wrap:wrap; gap:10px; justify-content:center; margin:3vh 0 2vh; }
+  #kaart { min-height:7.5em; max-width:46em; margin:2vh auto 0; text-align:center; }
+  #kaart .tekst { font-family:var(--serif); font-size:21px; line-height:1.5; }
+  #kaart .tekst mark { background:none; color:var(--groen); }
+  #kaart .wie { color:var(--dim); font-size:13px; letter-spacing:.1em; margin-top:10px; }
+  #kaart a { color:var(--dim); }
+  .telling { text-align:center; color:var(--dim); font-size:13px; line-height:1.7; letter-spacing:.04em; max-width:52em; margin:0 auto; }
+  /* spel */
+  #spel { text-align:center; }
+  #raad { font-family:var(--serif); font-size:clamp(20px,2.4vw,28px); line-height:1.5; max-width:34em; margin:3vh auto; min-height:5em; }
+  #raad mark { background:none; color:var(--groen); }
+  #gok { display:flex; justify-content:center; gap:16px; }
+  #gok .knop { min-width:180px; font-size:14px; padding:16px 24px; }
+  #onthul { min-height:3.6em; margin-top:3vh; font-size:15px; letter-spacing:.06em; }
+  #onthul .goed { color:var(--groen); } #onthul .fout { color:#ff6b5b; }
+  #spelas { position:relative; height:104px; max-width:760px; margin:3vh auto 0; }
+  #spelas .as { position:absolute; left:0; right:0; top:30px; border-top:1px solid var(--faint); }
+  #spelstip { position:absolute; top:30px; width:22px; height:22px; margin:-11px 0 0 -11px; border-radius:50%; background:var(--ink); left:50%; transition:left .9s cubic-bezier(.2,.8,.2,1); opacity:0; }
+  #stand { margin-top:4vh; color:var(--dim); font-size:13px; letter-spacing:.12em; }
+  #meter { max-width:760px; margin:4vh auto 0; text-align:left; color:var(--dim); font-size:13px; line-height:1.6; }
+  #meter .rij { display:grid; grid-template-columns:11em 1fr 3.5em; align-items:center; gap:12px; margin:6px 0; }
+  #meter .spoor { position:relative; height:8px; border-radius:4px; background:#15161a; }
+  #meter .spoor i { position:absolute; top:-3px; width:3px; height:14px; background:var(--ink); }
+  #meter .spoor em { position:absolute; left:50%; top:-2px; height:12px; border-left:1px dashed var(--faint); }
+  .uitleg { margin:6vh auto 0; max-width:44em; color:var(--faint); font-size:13px; line-height:1.6; text-align:center; }
+  .uitleg a { color:var(--dim); }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>VLAG</h1>
+  <p class="sub">Twee woorden voor ongeveer hetzelfde. Wie zegt welk woord?<br>Elke stem klinkt vanaf de plek van zijn partij: links in je linkeroor, rechts in je rechteroor.</p>
+  <nav><button id="tabLuister" class="aan">luisteren</button><button id="tabSpel">links of rechts?</button></nav>
+
+  <section id="luister">
+    <div id="paren"></div>
+    <div class="woord" id="wA"></div>
+    <div class="veld" id="veld"></div>
+    <div class="as" id="as"></div>
+    <div class="woord" id="wB" style="justify-content:flex-end"></div>
+    <div class="knoppen">
+      <button class="knop" id="koorA"></button>
+      <button class="knop" id="koorB"></button>
+      <button class="knop" id="koorAB">door elkaar</button>
+    </div>
+    <div id="kaart"></div>
+    <p class="telling" id="telling"></p>
+  </section>
+
+  <section id="spel" hidden>
+    <div id="raad">…</div>
+    <div class="knoppen" style="margin:0 0 2vh"><button class="knop" id="nogeens">▶ nog eens</button></div>
+    <div id="gok"><button class="knop" id="gokL">← links</button><button class="knop" id="gokR">rechts →</button></div>
+    <div id="spelas"><div class="as" id="as2"></div><div id="spelstip"></div></div>
+    <div id="onthul"></div>
+    <div class="knoppen"><button class="knop" id="volgende" hidden>volgende ↵</button></div>
+    <div id="stand"></div>
+    <div id="meter"></div>
+  </section>
+
+  <p class="uitleg">Bron: <a href="https://gehoord.de">gehoord.de</a> (transcripten) en Debat Direct (geluid). Per woord de laatste 50 keer dat het in de plenaire zaal viel;
+    daaruit een handvol stemmen, verspreid over de partijen. De links–rechtsplek per partij is grof en discutabel, met opzet.
+    Bewindslieden doen niet mee. <a href="/kamer/">← terug naar de Echokamer</a></p>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let D = null, ac = null, actief = [], paar = 0, bezig = 0;
+const bufs = new Map();
+const x = lr => `${50 + lr * 46}%`;
+const kleur = lr => lr < -.15 ? "var(--links)" : lr > .15 ? "var(--rechts)" : "var(--dim)";
+const datum = iso => new Date(iso).toLocaleDateString("nl-NL", { day: "numeric", month: "long", year: "numeric" });
+const esc = s => (s || "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const markeer = (t, w) => esc(t).replace(new RegExp(`(${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "i"), "<mark>$1</mark>");
+
+function audio() { ac = ac || new AudioContext(); if (ac.state === "suspended") ac.resume(); return ac; }
+async function laad(id) {
+  if (!bufs.has(id)) bufs.set(id, fetch(`/kamer/vlag/clip/${id}`).then(r => r.arrayBuffer()).then(b => audio().decodeAudioData(b)).catch(() => null));
+  return bufs.get(id);
+}
+function stil() { for (const s of actief) try { s.stop(); } catch {} actief = []; bezig++; }
+// speel een clip, gepand; heel = de hele zin, anders alleen het woord
+function speel(c, buf, { pan = c.lr, heel = false, wanneer = 0, gain = 1 } = {}) {
+  const a = audio(), s = a.createBufferSource(), p = a.createStereoPanner(), g = a.createGain();
+  s.buffer = buf; p.pan.value = Math.max(-1, Math.min(1, pan)); g.gain.value = gain;
+  s.connect(g).connect(p).connect(a.destination);
+  const t = a.currentTime + wanneer;
+  if (heel) s.start(t); else s.start(t, Math.max(0, c.w0 - .08), c.w1 - c.w0 + .22);
+  actief.push(s); return { s, p, t };
+}
+
+// ── luisteren ──────────────────────────────────────────────
+function as(el) {
+  // partijen op dezelfde plek samen, en om en om iets lager zodat niets overlapt
+  const plek = {};
+  for (const [p, v] of Object.entries(D.lr)) (plek[v] ||= []).push(p.replace("Groep ", "").replace("Lid ", ""));
+  el.innerHTML = `<b style="left:0">LINKS</b><b style="right:0">RECHTS</b>` +
+    Object.entries(plek).sort((a, b) => a[0] - b[0]).map(([v, ps], i) => `<span style="left:${x(+v)};top:${6 + (i % 3) * 14}px">${ps.join(" · ")}</span>`).join("");
+}
+function toonParen() {
+  $("paren").innerHTML = D.paren.map(([a, b], i) => `<button data-i="${i}" class="${i === paar ? "aan" : ""}">${a}<i>/</i>${b}</button>`).join("");
+  $("paren").onclick = e => { const b = e.target.closest("button"); if (b) { paar = +b.dataset.i; stil(); toonParen(); toonPaar(); } };
+}
+function toonPaar() {
+  const [a, b] = D.paren[paar], veld = $("veld");
+  veld.querySelectorAll(".stem,.balk").forEach(e => e.remove());
+  for (const [w, el, boven] of [[a, $("wA"), true], [b, $("wB"), false]]) {
+    const st = D.woorden[w] || {};      // gehoord telt voorvoegsels mee ('natuurlijk'): schat het losse woord
+    const n = st.totaal == null ? "?" : st.los != null && st.los < st.bekeken ? `≈ ${Math.round(st.totaal * st.los / Math.max(1, st.bekeken))}` : st.totaal;
+    el.innerHTML = boven ? `${w} <small>${n} keer</small>` : `<small>${n} keer</small> ${w}`;
+    // balkjes: hoe vaak elke partij het woord zei, in de laatste 50 keer
+    const max = Math.max(1, ...Object.values(st.partijen || {}));
+    for (const [p, k] of Object.entries(st.partijen || {})) {
+      if (!(p in D.lr)) continue;
+      const h = 12 + 78 * k / max, d = document.createElement("div");
+      d.className = "balk"; d.style.left = x(D.lr[p]); d.style.background = kleur(D.lr[p]); d.style.height = `${h}px`;
+      d.style[boven ? "bottom" : "top"] = "50%"; d.title = `${p}: ${k}×`; veld.append(d);
+    }
+    const cs = D.clips.filter(c => c.woord === w);
+    cs.forEach((c, i) => {
+      const d = document.createElement("div"); d.className = "stem"; d.style.left = x(c.lr + ((i % 3) - 1) * .015);
+      d.style.top = `${boven ? 50 - 14 - (i % 3) * 11 : 50 + 14 + (i % 3) * 11}%`; d.style.borderColor = kleur(c.lr);
+      d.title = `${c.naam} (${c.partij})`; d.onclick = () => zin(c, d); c.el = d; veld.append(d);
+    });
+  }
+  $("koorA").textContent = `▶ ${a}`; $("koorB").textContent = `▶ ${b}`;
+  $("kaart").innerHTML = `<div class="wie">klik op een stip voor de hele zin</div>`;
+  const tel = w => { const st = D.woorden[w] || {}; return `<b>${w}</b>: ` + Object.entries(st.partijen || {}).map(([p, k]) => `${p} ${k}`).join(" · "); };
+  $("telling").innerHTML = `in de laatste 50 keer per woord · ${tel(a)}<br>${tel(b)}`;
+  D.clips.filter(c => c.woord === a || c.woord === b).forEach(c => laad(c.id));
+}
+async function zin(c, el) {
+  stil(); const buf = await laad(c.id); if (!buf) return;
+  document.querySelectorAll(".stem.klinkt").forEach(e => e.classList.remove("klinkt"));
+  el?.classList.add("klinkt"); speel(c, buf, { heel: true });
+  $("kaart").innerHTML = `<div class="tekst">“${markeer(c.tekst, c.woord)}”</div>
+    <div class="wie">${esc(c.naam)} · ${esc(c.partij)} · ${datum(c.moment)}${c.link ? ` · <a href="${esc(c.link)}" target="_blank" rel="noopener">debat</a>` : ""}</div>`;
+  setTimeout(() => el?.classList.remove("klinkt"), buf.duration * 1000);
+}
+async function koor(woorden) {
+  stil(); const mijn = bezig;
+  // door elkaar: om en om het ene en het andere woord
+  const rijen = woorden.map(w => D.clips.filter(c => c.woord === w)), volg = [];
+  for (let i = 0; i < Math.max(...rijen.map(r => r.length)); i++) for (const r of rijen) if (r[i]) volg.push(r[i]);
+  let t = .1;
+  for (const c of volg) {
+    const buf = await laad(c.id); if (!buf || mijn !== bezig) continue;
+    speel(c, buf, { wanneer: t, gain: .9 });
+    setTimeout(() => { if (mijn === bezig) { c.el?.classList.add("klinkt"); setTimeout(() => c.el?.classList.remove("klinkt"), 500); } }, t * 1000);
+    t += (c.w1 - c.w0) * .75 + .12;
+  }
+}
+
+// ── spel ───────────────────────────────────────────────────
+const S = { rij: [], k: 0, huidig: null, gokken: [] };
+function nieuwSpel() {
+  // alleen duidelijk links of rechts; de helft verrassingen: een woord uit de mond van de 'verkeerde' kant
+  const kant = c => { const i = D.paren.findIndex(p => p.includes(c.woord)); return D.paren[i]?.[0] === c.woord ? -1 : 1; };
+  const pool = D.clips.filter(c => Math.abs(c.lr) >= .25);
+  const verras = pool.filter(c => Math.sign(c.lr) !== kant(c)), gewoon = pool.filter(c => Math.sign(c.lr) === kant(c));
+  const schud = a => a.map(v => [Math.random(), v]).sort((p, q) => p[0] - q[0]).map(v => v[1]);
+  const rij = [...schud(verras).slice(0, 6), ...schud(gewoon).slice(0, 6)];
+  S.rij = schud(rij).filter((c, i, a) => a.findIndex(d => d.naam === c.naam && d.woord === c.woord) === i);
+  S.k = 0; S.gokken = []; volgende();
+}
+async function volgende() {
+  stil(); $("volgende").hidden = true; $("onthul").innerHTML = ""; $("gokL").disabled = $("gokR").disabled = false;
+  const st = $("spelstip"); st.style.transition = "none"; st.style.left = "50%"; st.style.opacity = 0;
+  if (S.k >= S.rij.length) return einde();
+  const c = S.huidig = S.rij[S.k];
+  $("raad").innerHTML = `“${markeer(c.tekst, c.woord)}”`;
+  $("stand").textContent = `${S.k + 1} / ${S.rij.length}`;
+  const buf = await laad(c.id); if (buf && S.huidig === c) speel(c, buf, { heel: true, pan: 0 });
+  S.rij[S.k + 1] && laad(S.rij[S.k + 1].id);
+}
+async function gok(kant) {
+  const c = S.huidig; if (!c || $("gokL").disabled) return;
+  $("gokL").disabled = $("gokR").disabled = true;
+  const goed = Math.sign(c.lr) === kant; S.gokken.push({ c, kant, goed });
+  stil(); const buf = await laad(c.id);
+  if (buf) {      // het woord nog één keer, en het schuift van het midden naar zijn echte plek
+    const { p, t } = speel(c, buf, { pan: 0 });
+    p.pan.setValueAtTime(0, t); p.pan.linearRampToValueAtTime(c.lr, t + (c.w1 - c.w0) + .2);
+  }
+  const st = $("spelstip"); st.style.background = kleur(c.lr); st.style.opacity = 1; void st.offsetWidth;
+  st.style.transition = ""; st.style.left = x(c.lr);
+  $("onthul").innerHTML = `<span class="${goed ? "goed" : "fout"}">${goed ? "goed" : "mis"}</span> · ${esc(c.naam)} (${esc(c.partij)}) · ${datum(c.moment)}`;
+  $("volgende").hidden = false; meter(); S.k++;
+}
+function meter() {
+  // per woord: waar je het plaatste, en waar het werkelijk vandaan kwam
+  const g = S.gokken, n = g.length, k = g.filter(v => v.goed).length;
+  const mis = g.filter(v => !v.goed), naarR = mis.filter(v => v.kant > 0).length;
+  let neiging = "";
+  if (mis.length >= 2) neiging = naarR > mis.length / 2 ? "Als je mis zit, schat je mensen rechtser in dan ze zijn." :
+    naarR < mis.length / 2 ? "Als je mis zit, schat je mensen linkser in dan ze zijn." : "Je fouten vallen naar beide kanten.";
+  $("meter").innerHTML = `<div style="text-align:center;margin-bottom:10px">${k} van ${n} goed. ${neiging}</div>` +
+    g.map(v => `<div class="rij"><span>${esc(v.c.woord)}</span><div class="spoor"><em></em>
+      <i style="left:${x(v.kant * .6)};background:var(--faint)" title="jouw gok"></i>
+      <i style="left:${x(v.c.lr)};background:${kleur(v.c.lr)}" title="${esc(v.c.partij)}"></i></div>
+      <span style="color:${v.goed ? "var(--groen)" : "#ff6b5b"}">${v.goed ? "goed" : "mis"}</span></div>`).join("");
+}
+function einde() {
+  S.huidig = null; $("gokL").disabled = $("gokR").disabled = true;
+  const k = S.gokken.filter(v => v.goed).length;
+  $("raad").innerHTML = `${k} van ${S.gokken.length}.<br><span style="color:var(--dim);font-size:.7em">Een woord is een vlag, maar niet iedereen zwaait met die van zijn eigen kant.</span>`;
+  $("stand").innerHTML = `<button class="knop" onclick="nieuwSpel()">nog een ronde</button>`;
+}
+
+// ── bediening ─────────────────────────────────────────────
+function tab(spel) {
+  stil(); $("luister").hidden = spel; $("spel").hidden = !spel;
+  $("tabLuister").classList.toggle("aan", !spel); $("tabSpel").classList.toggle("aan", spel);
+  if (spel && !S.rij.length) nieuwSpel();
+}
+$("tabLuister").onclick = () => tab(false); $("tabSpel").onclick = () => { audio(); tab(true); };
+$("koorA").onclick = () => koor([D.paren[paar][0]]); $("koorB").onclick = () => koor([D.paren[paar][1]]);
+$("koorAB").onclick = () => koor(D.paren[paar]);
+$("gokL").onclick = () => gok(-1); $("gokR").onclick = () => gok(1);
+$("volgende").onclick = volgende;
+$("nogeens").onclick = async () => { const c = S.huidig; if (!c) return; stil(); const b = await laad(c.id); b && speel(c, b, { heel: true, pan: 0 }); };
+addEventListener("keydown", e => {
+  if ($("spel").hidden) return;
+  if (e.key === "ArrowLeft") gok(-1); else if (e.key === "ArrowRight") gok(1);
+  else if (e.key === "Enter" && !$("volgende").hidden) volgende();
+});
+
+fetch("/kamer/vlag/vlag.json").then(r => r.json()).then(d => {
+  D = d; D.paren = D.paren.filter(([a, b]) => D.clips.some(c => c.woord === a) || D.clips.some(c => c.woord === b));
+  as($("as")); as($("as2")); toonParen(); toonPaar();
+  window.vlag = { D, koor, zin, gok, S };
+}).catch(() => { $("telling").textContent = "nog geen vlag.json: de oogst loopt nog."; });
+</script>
+</body>
+</html>

@@ -25,7 +25,9 @@
     border:1px solid rgba(239,232,220,.5); border-radius:999px; padding:13px 18px; }
   .modus button:hover, .modus button:focus-visible { border-color:var(--groen); color:var(--groen); outline:none; }
   #opties { margin:4vh 0 0; display:flex; flex-wrap:wrap; gap:10px 26px; justify-content:center; color:var(--dim); font-size:14px; }
-  #opties label { display:flex; gap:8px; align-items:center; cursor:pointer; }
+  #mic { font:inherit; font-size:13px; letter-spacing:.14em; color:var(--ink); background:none; cursor:pointer; border:1px solid var(--faint); border-radius:999px; padding:11px 20px; }
+  #mic:hover { border-color:var(--groen); } #mic.aan { border-color:var(--groen); color:var(--groen); }
+  #micuitleg { width:100%; text-align:center; font-family:var(--serif); font-style:italic; font-size:15px; color:var(--dim); margin:2px 0 0; }
   #stand { margin-top:2.4vh; color:var(--dim); font-size:12px; letter-spacing:.12em; text-align:center; min-height:1.4em; }
   #stand b { color:var(--ink); font-weight:500; }
   .uitleg { margin-top:4vh; max-width:44em; color:var(--faint); font-size:13px; line-height:1.6; text-align:center; }
@@ -43,12 +45,12 @@
   <p class="sub">Drie manieren om in de Tweede Kamer te staan, met je oren eerst.<br>Zet een koptelefoon op, of gebruik de speakers van de bril.</p>
   <div id="modi">
     <div class="modus"><h2>I · Katheder</h2>
-      <p>Je staat achter het spreekgestoelte, midden in het hoefijzer. Roep iets, of kies een uitspraak: de Kamer antwoordt vanaf 150 zetels om je heen. De voorzitter zit achter je.</p>
-      <small>met of zonder eigen stem · voorbeelden ook offline</small>
+      <p>Je staat achter het spreekgestoelte, midden in het hoefijzer. Roep een woord, of zeg een hele zin (‘waarom…?’, ‘ik wil…’): de Kamer antwoordt vanaf 150 zetels om je heen, met dezelfde woorden of met haar eigen zinnen van die soort.</p>
+      <small>spreekknop op de katheder · woorden of zinnen · ook offline</small>
       <button data-modus="katheder">betreden</button></div>
     <div class="modus"><h2>II · Archief</h2>
-      <p>Een ruimte van 1.092 uitspraken, geordend naar onderwerp. Loop erdoorheen: wat dichtbij is, hoor je fluisteren. Ver weg roepen de thema's je.</p>
-      <small>lopen of zweven · eigen stem zoekt een sterrenbeeld</small>
+      <p>Alle uitspraken als sterren. Orden ze naar onderwerp, naar soort zin (een stelsel van vragen, van ‘ik wil’, van uitroepen…) of naar partij, van links naar rechts om je heen: wie zegt ‘gelukzoekers’, wie ‘vluchtelingen’? Wat dichtbij is, fluistert.</p>
+      <small>lopen of zweven · onder ‘meer’ ook gevoel en tijd · spel: links of rechts?</small>
       <button data-modus="archief">betreden</button></div>
     <div class="modus"><h2>III · Gehoor</h2>
       <p>Het is donker. De hele Kamer praat door elkaar. Ergens zegt één stem steeds hetzelfde. Draai je hoofd tot je hem verstaat, en wijs hem aan. Tik met je stok om de zaal even te zien.</p>
@@ -56,16 +58,17 @@
       <button data-modus="gehoor">betreden</button></div>
   </div>
   <div id="opties">
-    <label><input type="checkbox" id="stemaan"> eigen stem gebruiken (microfoon, online)</label>
+    <button id="mic" type="button">🎙 microfoon aanzetten</button>
+    <p id="micuitleg"></p>
   </div>
   <div id="stand">pakket laden…</div>
   <p class="uitleg">
     <b>Quest:</b> open <b>echokamer.stemmy.nl/vr</b> in de Quest-browser. Trigger = kiezen · knijpen = tikken met je stok ·
-    A/X ingedrukt houden = spreken · B/Y = menu · linkerstick = lopen · rechterstick = draaien (archief: op en neer).<br>
+    A/X ingedrukt houden (of de SPREEK-knop aanraken) = spreken · B/Y = menu op je linkerpols · linkerstick = lopen · rechterstick = draaien (archief: op en neer).<br>
     <b>Zonder bril:</b> slepen = kijken · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> = lopen · klik = kiezen · <kbd>spatie</kbd> = spreken ·
     <kbd>G</kbd> = tikken · <kbd>M</kbd> = menu · <kbd>Esc</kbd> = terug.<br><br>
     Stemmen uit Debat Direct, gevonden via gehoord.de. Automatische transcriptie. Wat je roept wordt bewaard, zonder IP-adres.
-    <a href="/">Terug naar de Echokamer</a>
+    <a href="/">Terug naar de Echokamer</a> · <a href="/tafel/">De Tafel: de podcast-versie</a>
   </p>
 </div>
 <div id="hud" hidden></div>
