@@ -180,19 +180,30 @@ def cut(cands: list[dict], pad: float = 0.25, pre: float = 0.05, post: float = 0
 # ── 3. verifiëren met ElevenLabs STT ─────────────────────────────────────
 
 def _stt(path: Path, events: bool) -> dict:
+    """ElevenLabs Scribe; is het tegoed op (401/402) of STT=deepinfra, dan Nemotron via DeepInfra (zonder events)."""
     from dotenv import load_dotenv
     load_dotenv(ROOT / ".env", override=True)
-    r = requests.post("https://api.elevenlabs.io/v1/speech-to-text",
-                      headers={"xi-api-key": os.environ["ELEVENLABS_API_KEY"]},
-                      data=dict(model_id="scribe_v1", language_code="nld", tag_audio_events=str(events).lower()),
-                      files={"file": open(path, "rb")}, timeout=900)
-    r.raise_for_status()
-    return r.json()
+    if os.environ.get("STT") != "deepinfra":
+        r = requests.post("https://api.elevenlabs.io/v1/speech-to-text",
+                          headers={"xi-api-key": os.environ["ELEVENLABS_API_KEY"]},
+                          data=dict(model_id="scribe_v1", language_code="nld", tag_audio_events=str(events).lower()),
+                          files={"file": open(path, "rb")}, timeout=900)
+        if r.status_code not in (401, 402):
+            r.raise_for_status()
+            return r.json()
+        print("  (ElevenLabs weigert: tegoed op? → DeepInfra/Nemotron)", flush=True)
+        os.environ["STT"] = "deepinfra"
+    from stemmy_cli.storage.deepinfra import transcribe_file
+    d = transcribe_file(str(path), language="nl")
+    return {"text": " ".join(w["word"] for w in d["words"]),
+            "words": [dict(type="word", text=w["word"], start=w["start"], end=w["end"]) for w in d["words"]]}
 
 
 def verify(cands: list[dict], expect, events: bool = False, gap: float = 0.7, max_min: float = 35) -> list[dict]:
     """Plak clips met stilte ertussen, één STT-call per ~35 min, map woorden/events terug per clip.
     Zet c['heard'] (tokens), c['events'] [(tekst, t0, t1) relatief aan clip] en c['ok'] = expect(c)."""
+    if os.environ.get("STT") == "deepinfra":
+        gap = max(gap, 1.6)                 # Nemotron-tijden zijn losser: meer lucht tussen de clips
     sil = np.zeros(int(gap * SR), np.float32)
     batch, t = [], 0.0
     batches = []
@@ -217,8 +228,19 @@ def verify(cands: list[dict], expect, events: bool = False, gap: float = 0.7, ma
             write_wav(p, np.concatenate(parts))
             res = _stt(p, events)
         ws = [w for w in res.get("words", []) if w.get("type") in ("word", "audio_event")]
-        for c, (a, b) in zip(bt, marks):
-            mine = [w for w in ws if w["start"] < b + 0.05 and w["end"] > a - 0.1]
+        schoon = []                          # Nemotron geeft woorden soms dubbel, overlappend in tijd
+        for w in ws:
+            if schoon and norm(w["text"]) == norm(schoon[-1]["text"]) and w["start"] < schoon[-1]["end"] + 0.05:
+                continue
+            schoon.append(w)
+        ws = schoon
+        # elk woord hoort bij precies één clip: die waar zijn midden in valt (of de dichtstbijzijnde)
+        def bij(w):
+            m = (w["start"] + w["end"]) / 2
+            return min(range(len(marks)), key=lambda i: 0 if marks[i][0] <= m <= marks[i][1] else min(abs(m - marks[i][0]), abs(m - marks[i][1])))
+        toewijzing = [bij(w) for w in ws]
+        for i, (c, (a, b)) in enumerate(zip(bt, marks)):
+            mine = [w for w, j in zip(ws, toewijzing) if j == i]
             c["heard"] = [norm(w["text"]) for w in mine if w["type"] == "word"]
             c["events"] = [(w["text"], max(0.0, w["start"] - a), min(b - a, w["end"] - a)) for w in mine
                            if w["type"] == "audio_event"]

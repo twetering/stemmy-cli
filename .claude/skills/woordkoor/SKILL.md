@@ -77,3 +77,13 @@ Voorbeelden: `supercut/pieces/jaja.py` (JA., 987× 'ja' als koor), `supercut/pie
 - **Machine**: een groove waarin elk instrument uit het materiaal zelf komt (zie hierboven).
 - **Shepard**: elke 0,55 s een halve toon hoger, 5 octaaflagen met klokvormige gain rond MIDI 62 → stijgt eindeloos.
 - **Deadpan-contrast**: het woord zónder de klank ('Grappig.' zonder lach) tot koor, dan één echte lach.
+
+## Hele zinnen (ZINNEN., dec 2026)
+- `supercut/zinnen_oogst.py` oogst hele zinnen per soort (toch?-vragen, 'Ik wil…', 'Waarom…?', 'Ik weet het niet.',
+  aarzelingen) → `supercut/cache/zinnen/pool.pkl`; `supercut/pieces/zinnen.py` = 4 hoofdstukken. `python -m supercut.zinnen_oogst eh weetniet` oogst alleen die soorten opnieuw.
+- Zin = tot en met . ? !, één spreker, ≥150 ms stilte ervoor/erna (kort: 80 ms). Aarzeling = pauze ≥650 ms midden in een zin
+  (de transcriber schrapt de 'eh', de stilte blijft); daar is SNR zinloos (drempel −2) en is er na het woord geen stilte.
+- **Nep-woordlijsten in fragments**: sommige fragments bevatten trefwoordlijsten ('Ollama, Ollama, HuggingFace') met verzonnen
+  tijden → valse 'vondsten'. Altijd eerst STT-verifiëren vóór je een telling als bevinding brengt.
+- **ElevenLabs-tegoed op** → `_stt` valt terug op DeepInfra/Nemotron (`STT=deepinfra` forceert). Nemotron-woordtijden zijn
+  losser en soms dubbel: `verify` wijst nu elk woord toe aan de clip waar zijn midden valt en ontdubbelt; gap ≥1,6 s.
