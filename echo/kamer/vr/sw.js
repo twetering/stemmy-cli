@@ -1,7 +1,8 @@
 // Service worker van Echokamer VR: de app, three.js, het pakket en alle stemmen offline.
-const KERN = "ek-kern-v2", STEMMEN = "ek-stemmen-v1";
+const KERN = "ek-kern-v7", STEMMEN = "ek-stemmen-v1";
 const BESTANDEN = ["/kamer/vr/", "/kamer/vr/app.js", "/kamer/vr/kern.js", "/kamer/vr/lib/three.module.js", "/kamer/vr/lib/three.core.js",
-  "/kamer/vr/pakket.json", "/kamer/werker.js"];
+  "/kamer/vr/pakket.json", "/kamer/werker.js",
+  "/kamer/vr/beeld/spreken.jpg", "/kamer/vr/beeld/dwalen.jpg", "/kamer/vr/beeld/luisteren.jpg"];
 
 self.addEventListener("install", e => { e.waitUntil(caches.open(KERN).then(c => c.addAll(BESTANDEN)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => {

@@ -73,7 +73,7 @@ _roepen_lock = threading.Lock()
 # de VR-versie: statische bestanden in vr/, en één pakket met alle stemmen (ook offline te gebruiken)
 VR = HERE / "vr"
 VR_SOORTEN = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json",
-              ".css": "text/css; charset=utf-8", ".png": "image/png", ".webmanifest": "application/manifest+json"}
+              ".css": "text/css; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".webmanifest": "application/manifest+json"}
 _pakket: dict = {"t": 0.0, "data": b""}
 _pakket_lock = threading.Lock()
 
@@ -299,6 +299,7 @@ def voorzitter() -> dict:
 
 ZINNEN = knip.DATA / "zinnen.json"          # zie zinnen.py: hele zinnen per soort
 VLAG = knip.DATA / "vlag.json"              # zie vlag.py: woordparen, zinnen van links en rechts
+TUSSEN = knip.DATA / "tussen.json"          # zie tussen.py: wat de voorzitter zegt als je afdwaalt
 GEVOEL = knip.DATA / "vr_gevoel.json"      # zie vr_gevoel.py: hoe iets gezegd is, per uitspraak
 POLEN = ["kwaad", "grof", "spot", "grappig", "geraakt", "plechtig", "ontwijkend", "stellig"]
 TAFEL = HERE.parent / "tafel"                # De Tafel: de podcast-versie (pakket en clips gebouwd op de Mac)
@@ -314,7 +315,7 @@ def vr_pakket() -> bytes:
     with _pakket_lock:
         if not vp.BASIS.exists() or time.time() - vp.BASIS.stat().st_mtime > 3600:
             vp.basis()
-        bronnen = [vp.BASIS, vp.RUIMTE, GEVOEL, HERE / "probeer.txt", ZINNEN, VLAG]
+        bronnen = [vp.BASIS, vp.RUIMTE, GEVOEL, HERE / "probeer.txt", ZINNEN, VLAG, TUSSEN]
         t = max(p.stat().st_mtime for p in bronnen if p.exists())
         if _pakket["data"] and t <= _pakket["t"] and len(_voorzitter) == len(VOORZITTER):
             return _pakket["data"]
@@ -331,7 +332,14 @@ def vr_pakket() -> bytes:
         for c in vlag["clips"]:
             stemmen["v" + c["id"]] = dict(woord=c["woord"], tekst=c["tekst"], spreker=f"{c['naam']} ({c['partij']})",
                                           titel=c["titel"], moment=c["moment"], link=c["link"], duur=c["duur"],
-                                          w0=c["w0"], w1=c["w1"], vlag=True)
+                                          w0=c["w0"], w1=c["w1"], vlag=True, **({"zin": c["zin"]} if c.get("zin") else {}))
+        tussen = json.loads(TUSSEN.read_text()) if TUSSEN.exists() else {}
+        ingrijpen = {}
+        for soort, lijst in (tussen.get("voorzitter") or {}).items():
+            for z in lijst:
+                stemmen[z["id"]] = dict(woord=z["zin"], tekst=z["zin"], spreker=z["spreker"], titel=z["titel"], moment=z["moment"],
+                                        link=z["link"], duur=z["duur"], vz=soort)
+            ingrijpen[soort] = [z["id"] for z in lijst]
         per_woord: dict[str, list[str]] = defaultdict(list)
         for i in basis:
             per_woord[i["woord"].lower()].append(i["id"])
@@ -346,7 +354,7 @@ def vr_pakket() -> bytes:
         vz = {k: dict(woord=v["woord"], stemmen=[s["id"] for s in v["stemmen"] if s["id"] in stemmen])
               for k, v in _voorzitter.items()}
         _pakket.update(t=t, data=json.dumps(dict(versie=int(t), voorbeelden=voorbeelden, voorzitter=vz,
-                                                 stemmen=stemmen, ruimte=ruimte, zinsoorten=zinnen["soorten"],
+                                                 stemmen=stemmen, ruimte=ruimte, zinsoorten=zinnen["soorten"], vz=ingrijpen,
                                                  vlag=dict(paren=vlag["paren"]), lr=LR,
                                                  polen=POLEN, gevoel={k: v for k, v in gevoel.items() if k in stemmen}), ensure_ascii=False).encode())
         return _pakket["data"]
@@ -480,7 +488,9 @@ class H(BaseHTTPRequestHandler):
         u = urlparse(self.path)
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
         p = u.path.rstrip("/")
-        if p in ("", "/kamer", "/echokamer"):
+        if p == "":                                       # de site is de VR-ervaring (ook makkelijker typen in de bril)
+            return self._send(302, b"", "text/plain", {"Location": "/kamer/vr/"})
+        if p in ("/kamer", "/echokamer", "/web"):
             return self._send(200, (HERE / "index.html").read_bytes(), "text/html; charset=utf-8",
                               {"Cache-Control": "no-store"})
         if p == "/kamer/status":
@@ -548,6 +558,11 @@ class H(BaseHTTPRequestHandler):
         if p == "/kamer/werker.js":
             return self._send(200, (HERE / "werker.js").read_bytes(), "text/javascript; charset=utf-8",
                               {"Cache-Control": "max-age=3600"})
+        if re.fullmatch(r"/kamer/clip/z[0-9a-f]{16}", p):          # hele zinnen rond een vlag-woord (spel links of rechts)
+            mp3 = knip.DATA / "vlag" / "zin" / f"{p[-16:]}.mp3"
+            if mp3.exists():
+                return self._send(200, mp3.read_bytes(), "audio/mpeg", {"Cache-Control": "max-age=31536000"})
+            return self._send(404, {})
         if re.fullmatch(r"/kamer/clip/v[0-9a-f]{16}", p):          # zinnen van Vlag (eigen map)
             mp3 = knip.DATA / "vlag" / f"{p[-16:]}.mp3"
             if mp3.exists():

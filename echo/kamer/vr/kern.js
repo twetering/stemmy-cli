@@ -215,11 +215,12 @@ function luisteraar() {
 }
 // korte klanken zonder clip: tik (stok), mis (dof), ding (goed), knop (klik)
 export function klank(pos, soort = "tik", gain) {
-  const lengte = { tik: .05, mis: .32, ding: 1.2, knop: .03, fout: .45 }[soort];
+  const lengte = { tik: .05, mis: .32, ding: 1.2, knop: .03, fout: .45, bonk: .16 }[soort];
   const n = Math.round(ac.sampleRate * lengte), b = ac.createBuffer(1, n, ac.sampleRate), d = b.getChannelData(0);
   for (let i = 0; i < n; i++) {
     const t = i / ac.sampleRate, s = Math.sin;
-    d[i] = soort === "tik" ? (Math.random() * 2 - 1) * Math.exp(-t * 140) + s(t * 2 * Math.PI * 1900) * Math.exp(-t * 90) * .5
+    d[i] = soort === "bonk" ? (Math.random() * 2 - 1) * Math.exp(-t * 110) * .35 + s(t * 2 * Math.PI * (120 + 60 * Math.exp(-t * 30))) * Math.exp(-t * 32) * .9
+      : soort === "tik" ? (Math.random() * 2 - 1) * Math.exp(-t * 140) + s(t * 2 * Math.PI * 1900) * Math.exp(-t * 90) * .5
       : soort === "knop" ? (Math.random() * 2 - 1) * Math.exp(-t * 400) * .6 + s(t * 2 * Math.PI * 3200) * Math.exp(-t * 300) * .3
       : soort === "ding" ? (s(t * 2 * Math.PI * 880) + s(t * 2 * Math.PI * 1320) * .5 + s(t * 2 * Math.PI * 1760) * .25) * Math.exp(-t * 3.5) * .35
       : soort === "fout" ? (s(t * 2 * Math.PI * 140) + s(t * 2 * Math.PI * 147)) * Math.exp(-t * 6) * .4
@@ -413,13 +414,13 @@ function bewegen(dt) {
       if (b.handedness === "right" && invoer.draaien) {
         if (Math.abs(x) > .7 && draaiKlaar) { draai(-Math.sign(x) * Math.PI / 6); draaiKlaar = false; }
         if (Math.abs(x) < .3) draaiKlaar = true;
-        if (invoer.vliegen && Math.abs(y) > .25) rig.position.y = THREE.MathUtils.clamp(rig.position.y - y * dt * 1.2, -4, 6);
+        if (invoer.vliegen && Math.abs(y) > .25) rig.position.y = THREE.MathUtils.clamp(rig.position.y - y * dt * 1.2, invoer.minY ?? -4, 6);
       }
     }
   } else {
     const x = (toets.d ? 1 : 0) - (toets.a ? 1 : 0), y = (toets.w ? 1 : 0) - (toets.s ? 1 : 0);
     if (x || y) loop(x, y, dt);
-    if (invoer.vliegen) rig.position.y += ((toets.e ? 1 : 0) - (toets.q ? 1 : 0)) * dt * 1.2;
+    if (invoer.vliegen) rig.position.y = THREE.MathUtils.clamp(rig.position.y + ((toets.e ? 1 : 0) - (toets.q ? 1 : 0)) * dt * 1.2, invoer.minY ?? -4, 6);
   }
 }
 function loop(x, y, dt) {
@@ -630,7 +631,7 @@ export async function begSpreken({ opDeel, autoStop } = {}) {
   sock.onmessage = e => {
     let m; try { m = JSON.parse(e.data); } catch { return; }
     if (m.message_type === "partial_transcript") { if (m.text) deel = m.text; const t = (definitief + " " + deel).trim(); if (t) opDeel?.(t); }
-    else if (m.message_type === "committed_transcript") { definitief = (definitief + " " + (m.text || "")).trim(); opDef?.(definitief); }
+    else if (m.message_type === "committed_transcript") { definitief = (definitief + " " + (m.text || "")).trim(); deel = ""; opDef?.(definitief); }
     else if (m.error || m.message_type?.includes("error")) opDef?.(null);
   };
   sock.onerror = sock.onclose = () => { if (ws === sock) { wsOpen = false; opDef?.(null); } };
@@ -657,6 +658,18 @@ export async function eindSpreken() {
   return { tekst: (tekst || "").trim(), eigen };
 }
 export const neemtOp = () => opnemen;
+// tijdens een lange speech: het verstaan tussendoor vastleggen, en weten of het live verstaan nog loopt
+export function bevestig() { if (opnemen && !lokaal && wsOpen) verstuur(true); }
+export const liveVerstaan = () => opnemen && !lokaal && !!ws && wsOpen;
+export const lokaalOpname = () => opnemen && lokaal;
+// de laatste sec seconden van je eigen stem (tijdens het opnemen), om als echo terug te laten komen
+export function staart(sec) {
+  if (!opnemen || !ruw.length || !ac) return null;
+  const n = Math.round(sec * ac.sampleRate), uit = new Float32Array(n); let o = n;
+  for (let k = ruw.length - 1; k >= 0 && o > 0; k--) { const s = ruw[k], m = Math.min(s.length, o); uit.set(s.subarray(s.length - m), o - m); o -= m; }
+  if (n - o < ac.sampleRate * .2) return null;
+  const b = ac.createBuffer(1, n - o, ac.sampleRate); b.copyToChannel(uit.subarray(o), 0); return b;
+}
 function wav(stukken) {
   const n = stukken.reduce((a, s) => a + s.length, 0), buf = new ArrayBuffer(44 + n * 2), d = new DataView(buf);
   const z = (o, t) => [...t].forEach((c, i) => d.setUint8(o + i, c.charCodeAt(0)));

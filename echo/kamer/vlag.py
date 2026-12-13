@@ -188,5 +188,119 @@ def oogst(pauze: float = 6.0):
     print(f"klaar: {len(clips)} van {len(taken)} geknipt → {UIT}", flush=True)
 
 
+# ── hele zinnen: voor het spel 'links of rechts?' is één woord te weinig om over na te denken ──────────
+ZINMAP = CLIPS / "zin"
+EINDE = re.compile(r"[.?!…]$")
+
+
+def _zin_rond(w: list[dict], i: int, j: int) -> tuple[int, int]:
+    """Van woord i..j uitbreiden tot de zin eromheen: grens = leesteken of een pauze; 3,5 tot 13 s."""
+    def grens_na(k, pauze=.55):
+        return EINDE.search(w[k]["text"]) or (k + 1 < len(w) and w[k + 1]["start"] - w[k]["end"] > pauze)
+    a = i
+    while a > 0 and not grens_na(a - 1) and w[j]["end"] - w[a - 1]["start"] < 11:
+        a -= 1
+    b = j
+    while b + 1 < len(w) and not grens_na(b) and w[b + 1]["end"] - w[a]["start"] < 13:
+        b += 1
+    # te kort (een losse bijzin): dan de volgende zin erbij, of de vorige
+    while w[b]["end"] - w[a]["start"] < 3.5:
+        if b + 1 < len(w) and w[b + 1]["end"] - w[a]["start"] < 13:
+            b += 1
+            while b + 1 < len(w) and not grens_na(b) and w[b + 1]["end"] - w[a]["start"] < 13:
+                b += 1
+        elif a > 0 and w[b]["end"] - w[a - 1]["start"] < 13:
+            a -= 1
+        else:
+            break
+    return a, b
+
+
+def _schoon(woorden: list[dict]) -> str:
+    t = " ".join(x["text"].strip() for x in woorden)
+    t = re.sub(r"\s+([,.?!…;:])", r"\1", t).strip(" ,;:")
+    t = t[:1].upper() + t[1:]
+    return t if EINDE.search(t) else t + "…"
+
+
+def zin_rond_woord(t: dict, woord: str, voorkeur: str = "deepinfra") -> dict | None:
+    """Knip de hele zin waarin het woord valt; tekst = wat de STT hoorde (met leestekens als die er zijn)."""
+    k = knip.sleutel(t["fragment"], woord)
+    mp3, meta = ZINMAP / f"{k}.mp3", ZINMAP / f"{k}.json"
+    if meta.exists():
+        m = json.loads(meta.read_text())
+        return m if m.get("ok") else None
+    moment = datetime.fromisoformat(t["moment"])
+    zaal = debatdirect.zaal(moment, t.get("titel", ""))
+    if not zaal:
+        return None
+    pr = knip.precies(t, woord, wachten=True)
+    if pr:
+        moment, sch, onz = pr
+        a, b = sch - 14 - min(onz, 6), sch + 14 + min(onz, 6)
+    else:
+        sch = knip.schat_offset(t.get("tekst", ""), woord) or 0.0
+        if t.get("precisie", 1) != 1:
+            return None
+        a, b = sch - 16, sch + 16
+    res = None
+    with tempfile.TemporaryDirectory(prefix="vlagzin_") as tmp:
+        wav = Path(tmp) / "v.wav"
+        versch = debatdirect.venster(zaal, moment + timedelta(seconds=a), moment + timedelta(seconds=b), wav)
+        if versch is None:
+            return None
+        try:
+            w = knip.verstaan(wav.read_bytes(), voorkeur=voorkeur)["words"]
+        except Exception as e:
+            print(f"  ⚠ verstaan: {e}", flush=True)
+            return None
+        g = knip.vind(w, woord, (sch - a) - versch, alleen_exact=False)
+        if g:
+            exact, s, e = g
+            i = next(n for n, x in enumerate(w) if x["start"] >= s - 1e-3)
+            j = max(n for n, x in enumerate(w) if x["end"] <= e + 1e-3)
+            za, zb = _zin_rond(w, i, max(i, j))
+            voor = w[za - 1]["end"] if za > 0 else 0
+            na = w[zb + 1]["start"] if zb + 1 < len(w) else w[zb]["end"] + 1
+            s0 = max(0, max(w[za]["start"] - .2, min(w[za]["start"] - .04, voor + .03)))
+            e1 = min(w[zb]["end"] + .45, max(w[zb]["end"] + .1, na - .03))
+            ZINMAP.mkdir(parents=True, exist_ok=True)
+            p = subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-ss", f"{s0:.3f}", "-to", f"{e1:.3f}", "-i", str(wav),
+                                "-af", "afade=t=in:d=0.05,areverse,afade=t=in:d=0.15,areverse",
+                                "-ar", "44100", "-ac", "1", "-c:a", "libmp3lame", "-q:a", "4", str(mp3)], capture_output=True)
+            if p.returncode == 0:
+                res = dict(ok=True, id=k, duur=round(e1 - s0, 2), w0=round(s - s0, 2), w1=round(e - s0, 2),
+                           zin=_schoon(w[za:zb + 1]), exact=exact)
+    ZINMAP.mkdir(parents=True, exist_ok=True)
+    meta.write_text(json.dumps(res or {"ok": False}, ensure_ascii=False))
+    return res
+
+
+def zinnen():
+    """Voor elke clip in vlag.json ook de hele zin; schrijft clip['zin'] = {id, duur, w0, w1, tekst}."""
+    from dotenv import load_dotenv
+    from . import server as s
+    load_dotenv(s.ROOT / ".env", override=True)
+    d = json.loads(UIT.read_text())
+    taken = []
+    for w in dict.fromkeys(c["woord"] for c in d["clips"]):
+        pad = gehoord._cachepad(w, LIMIT)
+        if not pad.exists():
+            print(f"  ⚠ {w}: geen zoekcache", flush=True)
+            continue
+        per_id = {knip.sleutel(t["fragment"], w): t for t in s.treffers(json.loads(pad.read_text()))}
+        taken += [(c, per_id[c["id"]]) for c in d["clips"] if c["woord"] == w and c["id"] in per_id]
+    print(f"{len(taken)} zinnen knippen…", flush=True)
+    with ThreadPoolExecutor(4) as ex:
+        uit = list(ex.map(lambda ct: zin_rond_woord(ct[1], ct[0]["woord"]), taken))
+    n = 0
+    for (c, _), m in zip(taken, uit):
+        if m:
+            c["zin"] = dict(id=m["id"], duur=m["duur"], w0=m["w0"], w1=m["w1"], tekst=m["zin"]); n += 1
+            print(f"  {c['partij']:>6} · {m['duur']:4.1f}s · {m['zin']}", flush=True)
+    UIT.write_text(json.dumps({**d, "versie": int(time.time())}, ensure_ascii=False))
+    print(f"klaar: {n} van {len(taken)} zinnen", flush=True)
+
+
 if __name__ == "__main__":
-    {"oogst": lambda a: oogst()}[sys.argv[1]](sys.argv[2:])
+    {"oogst": lambda a: oogst(), "zinnen": lambda a: zinnen()}[sys.argv[1]](sys.argv[2:])
