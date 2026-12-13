@@ -69,6 +69,13 @@ ROEPEN = knip.DATA / "roepen.jsonl"
 _ZOUT = knip.DATA / "roepen_zout"
 _roepen_lock = threading.Lock()
 
+# de VR-versie: statische bestanden in vr/, en één pakket met alle stemmen (ook offline te gebruiken)
+VR = HERE / "vr"
+VR_SOORTEN = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json",
+              ".css": "text/css; charset=utf-8", ".png": "image/png", ".webmanifest": "application/manifest+json"}
+_pakket: dict = {"t": 0.0, "data": b""}
+_pakket_lock = threading.Lock()
+
 # de voorzitter: vaste uitspraken voor de Kamer-weergave (opening en schorsing)
 VOORZITTER = {"open": "ik open de vergadering", "tribune": "de publieke tribune", "schors": "ik schors de vergadering"}
 _voorzitter: dict[str, dict] = {}
@@ -285,6 +292,41 @@ def voorzitter() -> dict:
     return _voorzitter
 
 
+def vr_pakket() -> bytes:
+    """
+    Alles voor de VR-versie in één JSON: de stemmen (clip-id, spreker, debat, context), de vaste
+    voorbeelden, de voorzitter, en de ruimte van uitspraken (3D-plek en thema per stem).
+    De lijst met clips wordt elk uur opnieuw uit de zoekcache gehaald.
+    """
+    from . import vr_pakket as vp
+    with _pakket_lock:
+        if not vp.BASIS.exists() or time.time() - vp.BASIS.stat().st_mtime > 3600:
+            vp.basis()
+        bronnen = [vp.BASIS, vp.RUIMTE, HERE / "probeer.txt"]
+        t = max(p.stat().st_mtime for p in bronnen if p.exists())
+        if _pakket["data"] and t <= _pakket["t"] and len(_voorzitter) == len(VOORZITTER):
+            return _pakket["data"]
+        basis = json.loads(vp.BASIS.read_text())
+        ruimte = json.loads(vp.RUIMTE.read_text()) if vp.RUIMTE.exists() else {}
+        stemmen = {i["id"]: {k: v for k, v in i.items() if k != "id"} for i in basis}
+        per_woord: dict[str, list[str]] = defaultdict(list)
+        for i in basis:
+            per_woord[i["woord"].lower()].append(i["id"])
+        voorbeelden = []
+        for w in (HERE / "probeer.txt").read_text().splitlines():
+            w = w.strip()
+            if not w or w.startswith("#") or not per_woord.get(w.lower()):
+                continue
+            pad = gehoord._cachepad(w, ZOEK_LIMIT)
+            totaal = _totaal(json.loads(pad.read_text()), 0) if pad.exists() else 0
+            voorbeelden.append(dict(woord=w, totaal=totaal, stemmen=per_woord[w.lower()][:N_STEMMEN + RESERVE]))
+        vz = {k: dict(woord=v["woord"], stemmen=[s["id"] for s in v["stemmen"] if s["id"] in stemmen])
+              for k, v in _voorzitter.items()}
+        _pakket.update(t=t, data=json.dumps(dict(versie=int(t), voorbeelden=voorbeelden, voorzitter=vz,
+                                                 stemmen=stemmen, ruimte=ruimte), ensure_ascii=False).encode())
+        return _pakket["data"]
+
+
 def _zout() -> bytes:
     if not _ZOUT.exists():
         _ZOUT.parent.mkdir(parents=True, exist_ok=True)
@@ -443,6 +485,23 @@ class H(BaseHTTPRequestHandler):
             return self._roep(w, bron, ruw, q.get("ui", ""))
         if p == "/kamer/voorzitter":
             return self._send(200, _voorzitter, extra={"Cache-Control": "max-age=300"})
+        if p == "/kamer/vr/pakket.json":
+            try:
+                return self._send(200, vr_pakket(), extra={"Cache-Control": "no-cache"})
+            except Exception as e:
+                return self._send(502, {"fout": f"geen pakket: {e}"[:200]})
+        if u.path in ("/vr", "/vr/", "/kamer/vr"):          # met slash: dan valt de pagina onder de service worker
+            return self._send(302, b"", "text/plain", {"Location": "/kamer/vr/"})
+        if u.path == "/kamer/vr/":
+            p = "/kamer/vr/index.html"
+        if p.startswith("/kamer/vr/"):
+            rel = p[len("/kamer/vr/"):]
+            bestand = (VR / rel).resolve()
+            if re.fullmatch(r"[a-z0-9_./-]+", rel) and VR.resolve() in bestand.parents and bestand.is_file() \
+                    and bestand.suffix in VR_SOORTEN:
+                cache = "no-cache" if bestand.suffix in (".html", ".js") and "lib/" not in rel else "max-age=86400"
+                return self._send(200, bestand.read_bytes(), VR_SOORTEN[bestand.suffix], {"Cache-Control": cache})
+            return self._send(404, {})
         if p == "/kamer/werker.js":
             return self._send(200, (HERE / "werker.js").read_bytes(), "text/javascript; charset=utf-8",
                               {"Cache-Control": "max-age=3600"})
