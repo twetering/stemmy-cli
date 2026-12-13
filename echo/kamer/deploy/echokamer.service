@@ -1,0 +1,20 @@
+[Unit]
+Description=Echokamer: roep iets, de Tweede Kamer roept het terug
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=echokamer
+WorkingDirectory=/opt/echokamer
+ExecStart=/opt/echokamer/venv/bin/python -m echo.kamer.server --publiek --port 7847
+Restart=always
+RestartSec=5
+# afscherming: de dienst mag alleen in zijn eigen map schrijven
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/opt/echokamer
+
+[Install]
+WantedBy=multi-user.target

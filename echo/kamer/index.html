@@ -1,0 +1,795 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#07080a">
+<title>Echokamer</title>
+<style>
+  :root { --ink:#efe8dc; --dim:#8d867a; --faint:#3a362f; --bg:#07080a; --groen:#7fe3c4;
+    --serif:"Iowan Old Style","Didot",Georgia,serif; --sans:ui-sans-serif,system-ui,-apple-system,"Helvetica Neue",sans-serif; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--ink); overflow:hidden; font-family:var(--sans);
+    -webkit-tap-highlight-color:transparent; }
+  canvas { position:fixed; inset:0; width:100vw; height:100vh; display:block; }
+  .laag { position:fixed; left:0; right:0; text-align:center; pointer-events:none; padding:0 16px; }
+  #titel { top:7vh; transition:opacity 1.2s; }
+  #titel h1 { font-family:var(--serif); font-weight:400; letter-spacing:.5em; margin:0 0 .4em .5em; font-size:clamp(28px,4.2vw,56px); }
+  #titel p { font-family:var(--serif); font-style:italic; color:var(--dim); margin:0; font-size:clamp(15px,1.6vw,21px); }
+  #woord { top:22vh; line-height:1.15; font-family:var(--serif); font-size:clamp(34px,6vw,84px); opacity:0;
+    transition:opacity .8s, letter-spacing 6s; letter-spacing:.05em; }
+  #woord.zakt { letter-spacing:.6em; opacity:.15; }
+  #woord span { transition:color .4s, opacity .4s; }
+
+  /* onderin: stemmen, status, knop */
+  #onder { position:fixed; left:0; right:0; bottom:0; display:flex; flex-direction:column; align-items:center;
+    padding:0 16px calc(env(safe-area-inset-bottom) + 4vh); pointer-events:none; }
+  #onder > * { pointer-events:auto; }
+  #stemmen { display:flex; flex-direction:column; align-items:center; gap:2px; max-height:30vh; overflow:hidden;
+    margin-bottom:2.5vh; width:100%; }
+  .stem { font:inherit; background:none; border:0; padding:5px 10px; font-size:12px; letter-spacing:.16em; text-transform:uppercase;
+    color:var(--dim); opacity:0; transition:opacity 1.2s, color .4s; cursor:pointer; max-width:100%;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis; -webkit-user-select:none; user-select:none; }
+  .stem.aan { opacity:1; color:var(--ink); }
+  .stem.uit { opacity:.4; }
+  .stem:hover { color:var(--ink); }
+  .stem b { font-weight:500; letter-spacing:.08em; }
+  #status { min-height:1.4em; font-size:12px; letter-spacing:.2em; color:var(--dim); text-transform:uppercase; text-align:center;
+    margin-bottom:2.2vh; max-width:560px; }
+  #status a { color:var(--groen); }
+
+  #probeer { display:flex; flex-wrap:wrap; justify-content:center; gap:6px 8px; max-width:640px; margin-bottom:2.2vh;
+    transition:opacity .6s; }
+  #probeer.weg { opacity:0; pointer-events:none; }
+  #probeer button { font-family:var(--serif); font-style:italic; font-size:15px; color:var(--dim); background:none;
+    border:1px solid var(--faint); border-radius:999px; padding:6px 14px; cursor:pointer; -webkit-user-select:none; user-select:none;
+    transition:color .3s, border-color .3s; }
+  #probeer button:hover { color:var(--ink); border-color:var(--dim); }
+  #probeer .ander { font-style:normal; font-family:var(--sans); font-size:12px; border:0; padding:6px 8px; }
+  #tekst { display:none; width:min(480px, 100%); margin-bottom:2vh; }
+  body.tekstinvoer #tekst { display:block; }
+  #veld { width:100%; background:transparent; border:0; border-bottom:1px solid var(--faint); color:var(--ink);
+    font-family:var(--serif); font-size:22px; padding:8px 2px; outline:none; text-align:center; }
+
+  #knop { --niveau:0; position:relative; width:clamp(118px,30vw,150px); aspect-ratio:1; border-radius:50%; cursor:pointer;
+    border:1px solid rgba(239,232,220,.5); color:var(--ink);
+    background:radial-gradient(circle at 50% 38%, rgba(239,232,220,.16), rgba(239,232,220,.04) 58%, rgba(7,8,10,.6) 72%);
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px;
+    -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; touch-action:none;
+    transition:transform .18s, border-color .25s, box-shadow .25s; animation:adem 3.6s ease-in-out infinite; }
+  #knop svg { width:34%; height:auto; pointer-events:none; }
+  #knop span { font-size:11px; letter-spacing:.3em; text-transform:uppercase; margin-left:.3em; pointer-events:none; }
+  #knop:focus-visible { outline:1px solid var(--groen); outline-offset:6px; }
+  #knop::before { content:""; position:absolute; inset:-12px; border-radius:50%; border:2px solid var(--groen); opacity:0;
+    transform:scale(calc(1 + var(--niveau) * .55)); transition:transform .07s linear, opacity .2s; pointer-events:none; }
+  #knop::after { content:""; position:absolute; inset:-7px; border-radius:50%; border:1.5px solid transparent; opacity:0; pointer-events:none; }
+  #knop.luistert { animation:none; transform:scale(1.06); border-color:var(--groen); color:var(--groen);
+    box-shadow:0 0 60px rgba(127,227,196,.22), inset 0 0 30px rgba(127,227,196,.12); }
+  #knop.luistert::before { opacity:.85; }
+  #knop.denkt { animation:none; }
+  #knop.denkt::after { opacity:1; border-top-color:var(--ink); animation:draai .9s linear infinite; }
+  @keyframes adem { 0%,100% { box-shadow:0 0 0 0 rgba(239,232,220,.0); } 50% { box-shadow:0 0 38px 2px rgba(239,232,220,.10); } }
+  @keyframes draai { to { transform:rotate(360deg); } }
+  #hint { margin-top:2vh; font-size:11px; letter-spacing:.14em; color:var(--dim); text-align:center; min-height:1.3em; }
+  kbd { font:inherit; border:1px solid var(--faint); border-radius:4px; padding:1px 6px; }
+
+  #teller { position:fixed; right:24px; top:22px; font-size:12px; letter-spacing:.2em; color:var(--dim); text-align:right; max-width:50vw; }
+  #voet { position:fixed; left:24px; bottom:calc(env(safe-area-inset-bottom) + 16px); font-size:11px; color:var(--faint); max-width:22vw; }
+  #paneel p { margin:10px 0 0; font-size:11px; max-width:240px; color:var(--faint); }
+  #instel { position:fixed; right:16px; bottom:calc(env(safe-area-inset-bottom) + 10px); background:none; border:0; color:var(--faint);
+    font-size:18px; cursor:pointer; padding:8px; }
+  #instel:hover { color:var(--dim); }
+  #paneel { position:fixed; right:16px; bottom:calc(env(safe-area-inset-bottom) + 52px); background:#111215; border:1px solid var(--faint);
+    border-radius:10px; padding:12px 14px; font-size:13px; color:var(--dim); }
+  #paneel label { display:flex; gap:8px; align-items:center; cursor:pointer; }
+  @media (max-width:1100px) { #voet { display:none; } }
+  @media (max-width:640px) { #woord { top:18vh; } #teller { right:16px; top:14px; } }
+
+  /* kaartje bij een stem */
+  #kaart { position:fixed; inset:0; background:rgba(4,5,6,.72); display:flex; align-items:center; justify-content:center; padding:20px;
+    backdrop-filter:blur(3px); -webkit-backdrop-filter:blur(3px); z-index:5; }
+  #kaart[hidden] { display:none; }
+  .vel { position:relative; width:min(460px,100%); background:#111215; border:1px solid var(--faint); border-radius:14px; padding:26px 24px 22px; }
+  .vel .wie { font-size:13px; letter-spacing:.14em; text-transform:uppercase; margin:0 32px 6px 0; }
+  .vel .waar { font-size:13px; color:var(--dim); margin:0 0 16px; line-height:1.45; }
+  .vel blockquote { font-family:var(--serif); font-size:19px; line-height:1.45; margin:0 0 20px; color:var(--ink); }
+  .vel blockquote mark { background:none; color:var(--groen); }
+  .vel a { display:inline-block; color:var(--groen); text-decoration:none; font-size:13px; letter-spacing:.1em; border:1px solid rgba(127,227,196,.4);
+    border-radius:999px; padding:9px 16px; }
+  /* weergave: simpel (de put) of kamer (het halfrond) */
+  #weergave { position:fixed; left:10px; top:10px; display:flex; font-size:11px; letter-spacing:.2em; text-transform:uppercase; z-index:5; }
+  #weergave button { font:inherit; letter-spacing:inherit; text-transform:inherit; background:none; border:0; color:var(--faint);
+    padding:8px; cursor:pointer; }
+  #weergave button:hover { color:var(--dim); }
+  #weergave button[aria-pressed="true"] { color:var(--ink); }
+  body.kamer #woord { top:30vh; }
+  body.kamer #stemmen { max-height:3em; margin-bottom:1.6vh; }
+  body.kamer #stemmen .stem:not(.aan) { display:none; }
+  #woord.slijt { transition:opacity 2.4s, filter 2.4s, letter-spacing 6s; }
+  #entree { position:fixed; inset:0; z-index:4; display:flex; align-items:center; justify-content:center; text-align:center; padding:24px;
+    background:radial-gradient(ellipse at 50% 45%, rgba(7,8,10,.72), rgba(7,8,10,.94) 70%); transition:opacity .9s; }
+  #entree[hidden] { display:none; }
+  #entree.weg { opacity:0; pointer-events:none; }
+  #entree h1 { font-family:var(--serif); font-weight:400; letter-spacing:.5em; margin:0 0 .5em .5em; font-size:clamp(28px,4.2vw,56px); }
+  #entree p { font-family:var(--serif); font-style:italic; color:var(--dim); margin:0 auto; font-size:clamp(15px,1.6vw,21px); max-width:30em; line-height:1.5; }
+  #entree button { margin:5vh 0 3vh; font:inherit; font-size:12px; letter-spacing:.3em; text-transform:uppercase; color:var(--ink);
+    background:none; border:1px solid rgba(239,232,220,.5); border-radius:999px; padding:14px 26px 14px 30px; cursor:pointer; }
+  #entree button:hover, #entree button:focus-visible { border-color:var(--groen); color:var(--groen); outline:none; }
+  #entree .klein { font-family:var(--sans); font-style:normal; font-size:11px; letter-spacing:.12em; color:var(--faint); }
+  .vel .sluit { position:absolute; right:10px; top:8px; background:none; border:0; color:var(--dim); font-size:26px; cursor:pointer; padding:4px 10px; }
+</style>
+</head>
+<body>
+<canvas id="put"></canvas>
+<div id="titel" class="laag"><h1>ECHOKAMER</h1><p id="ondertitel">Roep iets. De Tweede Kamer roept het terug.</p></div>
+<div id="woord" class="laag"></div>
+<div id="onder">
+  <div id="stemmen"></div>
+  <div id="status"></div>
+  <div id="probeer"></div>
+  <div id="tekst"><input id="veld" maxlength="120" placeholder="typ een woord of zin, enter" autocomplete="off" spellcheck="false"></div>
+  <button id="knop" aria-label="Houd vast en roep">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3.5"/></svg>
+    <span id="knoptekst">roep</span>
+  </button>
+  <div id="hint"></div>
+</div>
+<div id="teller"></div>
+<div id="voet">Stemmen uit Debat Direct, gevonden via gehoord.de. Automatische transcriptie; sprekers kunnen er een paar seconden naast zitten.</div>
+<div id="weergave" role="group" aria-label="Weergave"><button data-ui="simpel">simpel</button><button data-ui="kamer">kamer</button></div>
+<div id="entree" hidden><div>
+  <h1>ECHOKAMER</h1>
+  <p>U betreedt de publieke tribune. Hier mag u roepen;<br>het halfrond kan alleen herhalen wat er al gezegd is.</p>
+  <button id="plaats">neem plaats</button>
+  <p class="klein">koptelefoon aanbevolen</p>
+</div></div>
+<button id="instel" aria-label="Instellingen">⚙</button>
+<div id="paneel" hidden><label><input type="checkbox" id="tekstaan"> tekstinvoer (debug)</label>
+  <p>Stemmen uit Debat Direct, gevonden via gehoord.de. Automatische transcriptie; sprekers kunnen er een paar seconden naast zitten.</p>
+  <p>Wat je roept wordt bewaard, zonder IP-adres, om de installatie te verbeteren.</p></div>
+<div id="kaart" hidden><div class="vel" role="dialog" aria-modal="true">
+  <button class="sluit" aria-label="Sluiten">×</button>
+  <p class="wie"></p><p class="waar"></p><blockquote></blockquote>
+  <a target="_blank" rel="noopener">Terugkijken op gehoord.de ↗</a>
+</div></div>
+<script>
+const $ = id => document.getElementById(id);
+const aanraak = matchMedia("(pointer: coarse)").matches;
+let ac, golven = [], ronde = 0, bronnen = [];
+let kamer = false;                         // weergave: false = simpel (de put), true = kamer (het halfrond)
+const T = (simpel, k) => kamer ? k : simpel;
+
+// ── de put (rimpelingen) ─────────────────────────────────────────────
+const cv = $("put"), cx = cv.getContext("2d");
+function maat() { cv.width = innerWidth * devicePixelRatio; cv.height = innerHeight * devicePixelRatio; bouwZaal(); }
+addEventListener("resize", maat);
+function teken() {
+  if (kamer && zaal) { tekenZaal(performance.now()); requestAnimationFrame(teken); return; }
+  const w = cv.width, h = cv.height, m = devicePixelRatio, nu = performance.now();
+  cx.fillStyle = "rgba(7,8,10,.25)"; cx.fillRect(0, 0, w, h);
+  golven = golven.filter(g => nu - g.t < g.duur);
+  for (const g of golven) {
+    const f = (nu - g.t) / g.duur;
+    cx.strokeStyle = `rgba(239,232,220,${(1 - f) * g.sterk * .5})`; cx.lineWidth = 1.2 * m;
+    cx.beginPath(); cx.ellipse(w / 2 + g.x * w * .25, h * .4, f * w * .45, f * w * .45 * .32, 0, 0, Math.PI * 2); cx.stroke();
+  }
+  requestAnimationFrame(teken);
+}
+function rimpel(sterk = 1, x = 0, duur = 3200) {
+  if (kamer && zaal) {          // in de kamer komt elke roep van de tribune
+    const { tribune: o, s } = zaal;
+    kringen.push({ x: o.x + x * s * .5, y: o.y, t: performance.now(), duur: duur * 1.1, max: s * 1.3, sterk });
+  } else golven.push({ t: performance.now(), sterk, x, duur });
+}
+
+// ── de kamer: het halfrond van boven ─────────────────────────────────
+// 150 zetels in een hoefijzer, het kabinet, de voorzitter, katheder en interruptiemicrofoon;
+// de publieke tribune achteraan, daar staat de bezoeker. Elk Kamerlid krijgt een vaste stoel
+// (willekeurig, zonder partijkleur: de Kamer als één lichaam) en klinkt ook vanaf die plek.
+let zetels = [], zaal = null, kringen = [];
+const plek = new Map(), licht = new Map();
+function bouwZaal() {
+  const w = cv.width, h = cv.height;
+  const s = Math.min(w * .42, h * .24), x0 = w / 2, y0 = h * .345, L = s * .5;
+  const rijen = [.5, .62, .74, .86, .98].map(f => f * s);
+  const lengte = r => 2 * L + Math.PI * r, tot = rijen.reduce((a, r) => a + lengte(r), 0);
+  const aantal = rijen.map(r => Math.round(150 * lengte(r) / tot));
+  aantal[aantal.length - 1] += 150 - aantal.reduce((a, b) => a + b, 0);
+  zetels = [];
+  rijen.forEach((r, ri) => {
+    const n = aantal[ri], len = lengte(r);
+    for (let j = 0; j < n; j++) {
+      let d = (j + .5) / n * len, x, y;
+      if (d < L) { x = x0 - r; y = y0 - L + d; }
+      else if ((d -= L) < Math.PI * r) { const a = Math.PI - d / r; x = x0 + r * Math.cos(a); y = y0 + r * Math.sin(a); }
+      else { d -= Math.PI * r; x = x0 + r; y = y0 - d; }
+      zetels.push({ x, y, soort: "lid" });
+    }
+  });
+  for (let j = 0; j < 12; j++) zetels.push({ x: x0 + s * (.24 + j * .055), y: y0 - L - s * .1, soort: "kabinet" });
+  for (const dx of [-.09, 0, .09]) zetels.push({ x: x0 + s * dx, y: y0 - L - s * .25, soort: "voorzitter" });
+  zaal = { s, cx: x0, cy: y0, L, tribune: { x: x0, y: y0 + s * 1.13 } };
+}
+function fnv(t) { let h = 2166136261; for (const c of t) h = Math.imul(h ^ c.codePointAt(0), 16777619); return h >>> 0; }
+function zetelVan(st, rol) {
+  const naam = st.spreker || "Onbekende spreker";
+  const soort = rol || (/minister|staatssecretaris/i.test(naam) ? "kabinet" : /voorzitter/i.test(naam) ? "voorzitter" : "lid");
+  const sleutel = soort + "|" + naam + (naam.startsWith("Onbekende") ? st.id : "");
+  if (plek.has(sleutel)) return plek.get(sleutel);
+  const vrij = zetels.map((z, i) => i).filter(i => zetels[i].soort === soort), bezet = new Set(plek.values());
+  let k = fnv(naam.replace(/\s*\(.*$/, "")) % vrij.length;
+  for (let n = 0; n < vrij.length && bezet.has(vrij[k]); n++) k = (k + 1) % vrij.length;
+  plek.set(sleutel, vrij[k]); return vrij[k];
+}
+function zetelPan(st, rol) {
+  const z = zetels[zetelVan(st, rol)];
+  return Math.max(-.9, Math.min(.9, (z.x - zaal.cx) / (zaal.s * 1.05)));
+}
+function zetelAan(st, woord, duur, sterk = 1, rol) {
+  const i = zetelVan(st, rol), z = zetels[i], nu = performance.now();
+  licht.set(i, { t: nu, duur: duur * 1000, sterk, s: st, woord });
+  kringen.push({ x: z.x, y: z.y, t: nu, duur: 1500, max: zaal.s * .22, sterk: sterk * .8 });
+}
+function zaalGaatAan() {      // bij binnenkomst: de zetels lichten op, van de tribune naar voren
+  const nu = performance.now(), o = zaal.tribune;
+  zetels.forEach((z, i) => licht.set(i, { t: nu + Math.hypot(z.x - o.x, z.y - o.y) / zaal.s * 700, duur: 250, sterk: .32 }));
+  rimpel(1, 0, 3000);
+}
+function tekenZaal(nu) {
+  const w = cv.width, h = cv.height, m = devicePixelRatio, { s, cx: x0, cy: y0, L } = zaal;
+  cx.fillStyle = "#07080a"; cx.fillRect(0, 0, w, h);
+  cx.lineWidth = m;
+  cx.setLineDash([2 * m, 5 * m]); cx.strokeStyle = "rgba(239,232,220,.14)";
+  cx.beginPath(); cx.arc(x0, y0, s * 1.13, Math.PI * .1, Math.PI * .9); cx.stroke(); cx.setLineDash([]);
+  cx.strokeStyle = "rgba(239,232,220,.22)";
+  cx.strokeRect(x0 - s * .05, y0 - L - s * .075, s * .1, s * .035);                       // katheder
+  cx.beginPath(); cx.arc(x0, y0 - L + s * .2, s * .012 + m, 0, 7); cx.stroke();              // interruptiemicrofoon
+  kringen = kringen.filter(k => nu - k.t < k.duur);
+  for (const k of kringen) {
+    const f = (nu - k.t) / k.duur;
+    cx.strokeStyle = `rgba(239,232,220,${(1 - f) * k.sterk * .4})`; cx.lineWidth = 1.2 * m;
+    cx.beginPath(); cx.arc(k.x, k.y, Math.max(0, f * k.max), 0, 7); cx.stroke();
+  }
+  const r = Math.max(1.6 * m, s * .017), namen = [];
+  zetels.forEach((z, i) => {
+    cx.fillStyle = z.soort === "lid" ? "rgba(239,232,220,.2)" : "rgba(239,232,220,.13)";
+    cx.beginPath(); cx.arc(z.x, z.y, r, 0, 7); cx.fill();
+    const l = licht.get(i); if (!l || nu < l.t) return;
+    const na = nu - l.t - l.duur;
+    let a = l.sterk * (na < 0 ? 1 : Math.max(0, 1 - na / 2600));
+    if (l.s) a = Math.max(a, .2);                  // wie deze ronde sprak, blijft zacht zichtbaar (en aanklikbaar)
+    else if (a <= 0) { licht.delete(i); return; }
+    const g = cx.createRadialGradient(z.x, z.y, 0, z.x, z.y, r * 6);
+    g.addColorStop(0, `rgba(127,227,196,${a * .5})`); g.addColorStop(1, "rgba(127,227,196,0)");
+    cx.fillStyle = g; cx.beginPath(); cx.arc(z.x, z.y, r * 6, 0, 7); cx.fill();
+    cx.fillStyle = `rgba(127,227,196,${Math.min(1, a * 1.2)})`; cx.beginPath(); cx.arc(z.x, z.y, r * 1.2, 0, 7); cx.fill();
+    if (l.s && na < 1800) namen.push({ z, a: na < 0 ? 1 : 1 - na / 1800, naam: l.s.spreker, t: l.t });
+  });
+  cx.font = `${11 * m}px ui-sans-serif, system-ui, sans-serif`; cx.textBaseline = "middle";
+  for (const { z, a, naam } of namen.sort((p, q) => q.t - p.t).slice(0, 3)) {
+    const t = (naam || "onbekende spreker").replace(/\s*\(.*$/, "").toUpperCase(), bw = cx.measureText(t).width;
+    let rechts = z.x >= x0;                                       // naar buiten, tenzij het dan van het scherm valt
+    if (rechts && z.x + r * 3 + bw > w - 8 * m) rechts = false;
+    else if (!rechts && z.x - r * 3 - bw < 8 * m) rechts = true;
+    cx.textAlign = rechts ? "left" : "right";
+    cx.fillStyle = `rgba(239,232,220,${a * .85})`;
+    cx.fillText(t, z.x + (rechts ? 1 : -1) * r * 3, z.y);
+  }
+  cx.textAlign = "center"; cx.fillStyle = "rgba(239,232,220,.16)"; cx.font = `${9 * m}px ui-sans-serif, system-ui, sans-serif`;
+  cx.fillText("P U B L I E K E   T R I B U N E", x0, y0 + s * 1.13 + 12 * m);
+}
+// een stoel aantikken: het kaartje van wie daar sprak
+cv.addEventListener("click", e => {
+  if (!kamer || !zaal) return;
+  const x = e.clientX * devicePixelRatio, y = e.clientY * devicePixelRatio;
+  let beste = null, bd = (24 * devicePixelRatio) ** 2;
+  for (const [i, l] of licht) {
+    if (!l.s) continue;
+    const d = (zetels[i].x - x) ** 2 + (zetels[i].y - y) ** 2;
+    if (d < bd) { bd = d; beste = l; }
+  }
+  if (beste) kaart(beste.s, beste.woord);
+});
+maat(); teken();
+
+// ── geluid: elke stem met eigen plek, steeds verder weg ──────────────
+let uitgang, galm;
+function audio() {
+  if (!ac) {
+    ac = new (window.AudioContext || window.webkitAudioContext)();
+    uitgang = ac.createDynamicsCompressor(); uitgang.connect(ac.destination);
+    galm = ac.createConvolver(); galm.buffer = impuls(3.2);
+    const g = ac.createGain(); g.gain.value = .45; galm.connect(g).connect(uitgang);
+  }
+  if (ac.state === "suspended") ac.resume();
+}
+function impuls(sec) {
+  const n = ac.sampleRate * sec, b = ac.createBuffer(2, n, ac.sampleRate);
+  for (let c = 0; c < 2; c++) { const d = b.getChannelData(c);
+    for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3); }
+  return b;
+}
+function speel(buf, diepte, pan) {
+  // diepte 0 = dichtbij en droog, 1 = ver weg, dof en nat
+  const bron = ac.createBufferSource(); bron.buffer = buf;
+  const lp = ac.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 6000 - diepte * 4200;
+  const p = ac.createStereoPanner(); p.pan.value = pan;
+  const droog = ac.createGain(); droog.gain.value = 1 - diepte * .55;
+  const nat = ac.createGain(); nat.gain.value = .4 + diepte * .6;
+  const dl = ac.createDelay(2); dl.delayTime.value = .29 + diepte * .2;
+  const fb = ac.createGain(); fb.gain.value = .33;
+  bron.connect(lp).connect(p);
+  p.connect(droog).connect(uitgang);
+  p.connect(nat).connect(galm);
+  p.connect(dl); dl.connect(fb).connect(dl); fb.connect(uitgang);
+  bron.start(); bronnen.push(bron);
+  bron.onended = () => { bronnen = bronnen.filter(b => b !== bron); };
+  return buf.duration;
+}
+function stilte() { for (const b of bronnen) try { b.stop(); } catch {} bronnen = []; }
+
+// Lucier: in de kamer wordt de laatste echo nog drie keer de zaal in gespeeld, telkens door dezelfde
+// zaaltonen, tot de woorden opgaan in de klank van de ruimte. Op het scherm vervaagt de tekst mee.
+const ZAAL = [131, 220, 349, 554, 880, 1397];
+let laatsteBuf = null, laatsteEind = 0;
+async function slijt(mijn) {
+  const buf = laatsteBuf; if (!buf) return;
+  await wacht(Math.max(0, laatsteEind - ac.currentTime) * 1000 + 350);
+  const w = $("woord"); w.classList.add("slijt");
+  for (let g = 1; g <= 3; g++) {
+    if (mijn !== ronde) return;
+    const bron = ac.createBufferSource(); bron.buffer = buf;
+    let knoop = bron;
+    for (const f of ZAAL) {
+      const b = ac.createBiquadFilter(); b.type = "peaking"; b.frequency.value = f; b.Q.value = 6 + g * 7; b.gain.value = 3 + g * 4;
+      knoop.connect(b); knoop = b;
+    }
+    const lp = ac.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 4200 / g;
+    const v = ac.createGain(); v.gain.value = .34 / g;
+    const droog = ac.createGain(); droog.gain.value = Math.max(0, .7 - g * .22);
+    const nat = ac.createGain(); nat.gain.value = .5 + g * .35;
+    knoop.connect(lp).connect(v); v.connect(droog).connect(uitgang); v.connect(nat).connect(galm);
+    bron.start(); bronnen.push(bron);
+    bron.onended = () => { bronnen = bronnen.filter(b => b !== bron); };
+    w.style.opacity = 1 - g * .27; w.style.filter = `blur(${g * 1.6}px)`;
+    rimpel(.5 / g, 0, 2600);
+    await wacht(buf.duration * 1000 + 220 + g * 160);
+  }
+}
+
+// ── tekst op het scherm ─────────────────────────────────────────────
+function status(t, html) { $("status")[html ? "innerHTML" : "textContent"] = t; }
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const datum = iso => new Date(iso).toLocaleDateString("nl-NL", { day: "numeric", month: "long", year: "numeric" });
+const tijd = iso => new Date(iso).toLocaleTimeString("nl-NL", { hour: "2-digit", minute: "2-digit" });
+function hint() {
+  const roep = T("houd vast en roep", "houd vast en roep vanaf de tribune");
+  $("hint").innerHTML = aanraak ? `${roep} · of tik, roep, tik` : `${roep} · of houd <kbd>spatie</kbd> ingedrukt`;
+}
+function knopStand(stand, tekst) {
+  const k = $("knop"); k.classList.remove("luistert", "denkt"); if (stand) k.classList.add(stand);
+  $("knoptekst").textContent = tekst || "roep";
+}
+
+// ── kaartje bij een stem ────────────────────────────────────────────
+function kaart(s, woord) {
+  const v = $("kaart");
+  v.querySelector(".wie").textContent = s.spreker || "onbekende spreker";
+  v.querySelector(".waar").textContent = `${s.titel || "debat"} · ${datum(s.moment)}, ${tijd(s.moment)}`;
+  let t = esc(s.tekst ? `“${s.tekst}”` : "");
+  if (woord) t = t.replace(new RegExp(`(${woord.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")})`, "i"), "<mark>$1</mark>");
+  v.querySelector("blockquote").innerHTML = t;
+  const a = v.querySelector("a"); a.href = s.link || "https://gehoord.de/beraadslagingen"; a.hidden = !s.link;
+  v.hidden = false; v.querySelector(".sluit").focus();
+}
+function kaartDicht() { $("kaart").hidden = true; }
+$("kaart").addEventListener("click", e => { if (e.target.id === "kaart" || e.target.classList.contains("sluit")) kaartDicht(); });
+
+// ── roepen ──────────────────────────────────────────────────────────
+function begin(woord) {
+  $("titel").style.opacity = 0;
+  const w = $("woord"); w.classList.remove("zakt", "slijt"); w.style.opacity = 1; w.style.filter = "";
+  w.innerHTML = woord.split(" ").map(x => `<span>${esc(x)}</span>`).join(" ");
+  w.style.fontSize = woord.includes(" ") ? "clamp(28px,4.4vw,60px)" : "";
+  requestAnimationFrame(() => setTimeout(() => w.classList.add("zakt"), 60));
+  $("stemmen").innerHTML = ""; $("teller").textContent = "";
+}
+
+async function roep(r, mijn) {
+  try { await roepIn(r, mijn); } finally { if (mijn === ronde) setTimeout(() => mijn === ronde && !opnemen && probeer(), 2500); }
+}
+async function roepIn(r, mijn) {
+  if (r.login) { status(`Eerst <a href="${r.login}">inloggen bij gehoord.de</a>`, true); return; }
+  if (r.fout) { if (kamer && (r.schors || r.vol)) return schors(r, mijn); status(r.fout); return; }
+  if (r.stilte) { status(T("De put hoorde niets. Roep nog eens.", "De tribune bleef stil. Roep nog eens.")); return; }
+  begin(r.woord); rimpel(1.4); status("");
+  if (r.modus === "ketting") return ketting(r, mijn);
+  r.stemmen = r.stemmen || []; r.totaal = r.totaal || 0;
+  const zin = r.woord.includes(" ");
+  $("teller").textContent = `${r.totaal.toLocaleString("nl-NL")}× ${zin ? "letterlijk " : ""}gezegd`
+    + (kamer && r.laatst ? ` · laatst ${datum(r.laatst)}` : "");
+  if (!r.stemmen.length) { status(T("Niemand in de Kamer zei dit. Nog niet.", "Dit viel nooit in deze Kamer. Nog niet.")); return; }
+  const n = await koorSpelen(r.stemmen, r.max || 8, 0, mijn, r.woord);
+  if (!n && mijn === ronde) status(T("De stemmen bleven in de put. Probeer iets anders.", "De Kamer bleef stil. Probeer iets anders."));
+  if (n && kamer && mijn === ronde) await slijt(mijn);
+}
+
+function regel(s, woord, voor = "") {
+  const b = document.createElement("button"); b.className = "stem";
+  b.innerHTML = `${esc(voor)}<b>${esc(s.spreker || "onbekende spreker")}</b> · ${datum(s.moment)}`;
+  b.addEventListener("click", () => kaart(s, woord));
+  $("stemmen").appendChild(b); return b;
+}
+function oplichten(el, duur) {
+  if (kamer) for (const b of $("stemmen").querySelectorAll(".aan")) b.classList.remove("aan");   // één regel onder het halfrond
+  el.classList.add("aan");
+  setTimeout(() => { el.classList.remove("aan"); el.classList.add("uit"); }, duur * 1000 + 1600);
+}
+async function laad(id) {
+  const res = await fetch(`/kamer/clip/${id}`);
+  if (!res.ok) throw 0;
+  return ac.decodeAudioData(await res.arrayBuffer());
+}
+const wacht = ms => new Promise(r => setTimeout(r, ms));
+
+// een koor: alle clips tegelijk ophalen; elke clip speelt zodra hij er is, minstens 380 ms ertussen
+async function koorSpelen(stemmen, max, diepteBegin, mijn, woord) {
+  let volgende = 0, n = 0;
+  const regels = stemmen.map(s => regel(s, woord));
+  await Promise.all(stemmen.map(async (s, i) => {
+    let buf;
+    try { buf = await laad(s.id); } catch { regels[i].remove(); return; }
+    if (n >= max || mijn !== ronde) { regels[i].remove(); return; }
+    const nu = ac.currentTime, start = Math.max(nu, volgende);
+    const k = n++; volgende = start + .38 + k * .05;
+    await wacht((start - nu) * 1000);
+    if (mijn !== ronde) return;
+    const diepte = Math.min(1, diepteBegin + k / 6);
+    const pan = kamer ? zetelPan(s) : k === 0 ? 0 : (k % 2 ? -1 : 1) * Math.min(.85, .25 + k * .1);
+    const duur = speel(buf, diepte, pan);
+    oplichten(regels[i], duur);
+    if (kamer) zetelAan(s, woord, duur, 1 - diepte * .5); else rimpel(1 - diepte * .7, pan * .6);
+    laatsteBuf = buf; laatsteEind = ac.currentTime + duur;
+  }));
+  return n;
+}
+
+// een ketting: niemand zei de zin letterlijk, dus elk woord uit een andere mond; dan galmt het laatste woord na
+async function ketting(r, mijn) {
+  const spans = [...$("woord").querySelectorAll("span")];
+  status(T("Niemand zei dit letterlijk. Dan maar woord voor woord.", "Dit is in deze Kamer nooit letterlijk gezegd. Dan maar woord voor woord."));
+  const woorden = r.ketting.map(k => {
+    const [a, b] = k.stemmen;
+    const kies = (async () => {
+      for (const s of [a, b].filter(Boolean)) { try { return { s, buf: await laad(s.id) }; } catch {} }
+      return null;
+    })();
+    return { k, kies };
+  });
+  const slot = r.ketting.at(-1).stemmen.slice(2).map(s => ({ s, buf: laad(s.id).catch(() => null) }));
+  let gespeeld = 0;
+  for (let i = 0; i < woorden.length; i++) {
+    const gekozen = await woorden[i].kies;
+    if (mijn !== ronde) return;
+    const span = spans[i];
+    if (!gekozen) { if (span) span.style.opacity = .25; continue; }
+    if (span) { span.style.color = "var(--groen)"; setTimeout(() => span.style.color = "", 900); }
+    const duur = speel(gekozen.buf, .12, kamer ? zetelPan(gekozen.s) : (Math.random() - .5) * .5);
+    oplichten(regel(gekozen.s, woorden[i].k.woord, `${woorden[i].k.woord} — `), duur);
+    if (kamer) zetelAan(gekozen.s, woorden[i].k.woord, duur); else rimpel(.9, 0, 2200);
+    laatsteBuf = gekozen.buf; laatsteEind = ac.currentTime + duur;
+    gespeeld++;
+    await wacht(duur * 1000 + 40);
+  }
+  if (!gespeeld) { status("De Kamer kreeg deze woorden niet over de lippen."); return; }
+  await wacht(350);
+  const laatste = r.ketting.at(-1).woord;
+  let k = 0;
+  for (const { s, buf } of slot) {
+    const b = await buf; if (!b || mijn !== ronde) continue;
+    k++;
+    const diepte = Math.min(1, .3 + k * .18), pan = kamer ? zetelPan(s) : (k % 2 ? -1 : 1) * Math.min(.85, .3 + k * .12);
+    const duur = speel(b, diepte, pan);
+    oplichten(regel(s, laatste, `${laatste} — `), duur);
+    if (kamer) zetelAan(s, laatste, duur, 1 - diepte * .5); else rimpel(1 - diepte * .6, pan * .6);
+    laatsteBuf = b; laatsteEind = ac.currentTime + duur;
+    await wacht(420 + k * 60);
+  }
+  if (kamer && mijn === ronde) await slijt(mijn);
+}
+
+// ── de voorzitter (kamer-weergave): opening en schorsing, met echte stemmen ──
+let voorzitterData = null;
+const voorzitterKlaar = fetch("/kamer/voorzitter").then(r => r.json()).then(j => voorzitterData = j).catch(() => null);
+async function voorzitterSpreekt(soort, max, mijn, samen = false) {
+  const v = (voorzitterData || await voorzitterKlaar || {})[soort];
+  if (!v || !ac) return;
+  const stemmen = [...v.stemmen].sort(() => Math.random() - .5).slice(0, max);
+  const bufs = stemmen.map(s => laad(s.id).catch(() => null));
+  let eind = 0;
+  for (let i = 0; i < stemmen.length; i++) {
+    const buf = await bufs[i];
+    if (mijn !== ronde) return;
+    if (!buf) continue;
+    const s = stemmen[i], duur = speel(buf, samen ? Math.min(1, i * .25) : .1, zetelPan(s, "voorzitter"));
+    zetelAan(s, v.woord, duur, 1, "voorzitter"); oplichten(regel(s, v.woord), duur);
+    eind = Math.max(eind, ac.currentTime + duur);
+    await wacht(samen ? 520 : duur * 1000 + 250);
+  }
+  await wacht(Math.max(0, eind - ac.currentTime) * 1000);
+}
+async function schors(r, mijn) {
+  status(r.vol ? "De Kamer zit vol. Roep zo nog eens."
+    : "De vergadering is geschorst. Over een minuut mag de tribune weer roepen.");
+  await voorzitterSpreekt("schors", 1, mijn);
+}
+
+// binnenkomst: de tribune op, de zaal gaat aan, de voorzitter opent en heet de tribune welkom
+function entree(toon) {
+  const e = $("entree"); e.classList.remove("weg"); e.hidden = !toon;
+  if (toon) setTimeout(() => $("plaats").focus(), 50);
+}
+async function neemPlaats() {
+  const e = $("entree");
+  if (e.hidden || e.classList.contains("weg")) return;
+  audio(); e.classList.add("weg"); $("titel").style.opacity = 0; setTimeout(() => { if (e.classList.contains("weg")) e.hidden = true; }, 900);
+  const mijn = nieuweRonde();
+  $("stemmen").innerHTML = ""; zaalGaatAan();
+  await wacht(1100);
+  await voorzitterSpreekt("open", 1, mijn);
+  await voorzitterSpreekt("tribune", 3, mijn, true);
+}
+$("plaats").addEventListener("click", neemPlaats);
+
+// nieuwe roep: oude echo's stoppen en oude lussen laten afhaken
+function nieuweRonde() { ronde++; stilte(); licht.clear(); laatsteBuf = null; return ronde; }
+
+const ui = () => kamer ? "kamer" : "simpel";
+async function vraag(url, opt) {
+  const res = await fetch(url, opt);
+  try { return await res.json(); } catch { return { fout: `${T("de put", "de zaal")} is stil (${res.status})` }; }
+}
+
+async function typ(woord, bron = "typ") {
+  woord = woord.trim(); if (!woord) return;
+  audio(); const mijn = nieuweRonde();
+  begin(woord); status(""); knopStand("denkt", "zoekt");
+  try {
+    const r = await vraag(`/kamer/zoek?bron=${bron}&ui=${ui()}&w=${encodeURIComponent(woord)}`);
+    if (mijn !== ronde) return;
+    knopStand(); await roep(r, mijn);
+  } catch (e) { if (mijn === ronde) { knopStand(); status(T("De put", "De zaal") + " is stil (" + e + ")"); probeer(); } }
+}
+$("veld").addEventListener("keydown", e => { if (e.key === "Enter") { typ(e.target.value); e.target.select(); } });
+
+// ── inspreken: vasthouden óf tikken-roepen-tikken ───────────────────
+// Je stem gaat live naar ElevenLabs (realtime Scribe): de woorden staan al op het scherm terwijl je
+// roept, en bij loslaten zoeken we meteen. Lukt live niet, dan sturen we de opname als WAV naar de server.
+const MAX_OPNAME = 8000, VASTHOUDEN = 350, LIVE = "wss://api.elevenlabs.io/v1/speech-to-text/realtime";
+let mic, werker, analyser, niveauData, opnemen = false, starten = null, ingedrukt = 0, vast = false, stopper;
+let ruw = [], pcm16 = [], wachtrij = [], rest = new Float32Array(0), opweg = 0;
+let rij = [], stoppend = false, ws = null, wsOpen = false, deel = "", definitief = "", opDefinitief = null, sleutel = null;
+
+function haalSleutel() {
+  const s = { t: Date.now(), p: fetch("/kamer/sleutel", { method: "POST" }).then(r => r.ok ? r.json() : {}).then(j => j.token || null).catch(() => null) };
+  sleutel = s; return s;
+}
+function verseSleutel() {
+  const s = sleutel && Date.now() - sleutel.t < 12 * 60e3 ? sleutel : haalSleutel();
+  sleutel = null; return s.p;
+}
+
+async function microfoon() {
+  if (mic) return;
+  mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
+  await ac.audioWorklet.addModule("/kamer/werker.js");
+  const bron = ac.createMediaStreamSource(mic);
+  analyser = ac.createAnalyser(); analyser.fftSize = 512; niveauData = new Uint8Array(analyser.fftSize);
+  werker = new AudioWorkletNode(ac, "doorgeef");
+  const stil = ac.createGain(); stil.gain.value = 0;
+  bron.connect(analyser); bron.connect(werker); werker.connect(stil).connect(ac.destination);
+  werker.port.onmessage = e => { if (opnemen) frame(e.data); };
+}
+function niveau() {
+  if (!opnemen) { $("knop").style.setProperty("--niveau", 0); return; }
+  analyser.getByteTimeDomainData(niveauData);
+  let som = 0; for (const v of niveauData) som += (v - 128) ** 2;
+  $("knop").style.setProperty("--niveau", Math.min(1, Math.sqrt(som / niveauData.length) / 128 * 5).toFixed(3));
+  requestAnimationFrame(niveau);
+}
+
+// microfoon (meestal 48 kHz) → 16 kHz PCM, in stukjes van ±100 ms
+function frame(f) {
+  ruw.push(f); wachtrij.push(f); opweg += f.length;
+  if (opweg >= ac.sampleRate / 10) verstuur(false);
+}
+function naar16k(stukken) {
+  const r = ac.sampleRate / 16000, n0 = rest.length + stukken.reduce((a, s) => a + s.length, 0);
+  const inn = new Float32Array(n0); inn.set(rest); let o = rest.length;
+  for (const s of stukken) { inn.set(s, o); o += s.length; }
+  const n = Math.floor(n0 / r), uit = new Int16Array(n);
+  for (let i = 0; i < n; i++) {
+    const a = Math.floor(i * r), b = Math.max(a + 1, Math.floor((i + 1) * r));
+    let som = 0; for (let j = a; j < b; j++) som += inn[j];
+    const v = Math.max(-1, Math.min(1, som / (b - a)));
+    uit[i] = v < 0 ? v * 32768 : v * 32767;
+  }
+  rest = inn.slice(Math.floor(n * r));
+  return uit;
+}
+function b64(u8) {
+  let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+function verstuur(commit) {
+  const pcm = naar16k(wachtrij); wachtrij = []; opweg = 0;
+  if (pcm.length) pcm16.push(pcm);
+  const bericht = JSON.stringify({ message_type: "input_audio_chunk", audio_base_64: b64(new Uint8Array(pcm.buffer)), commit, sample_rate: 16000 });
+  if (wsOpen && ws) ws.send(bericht); else rij.push(bericht);   // nog geen verbinding: bewaren
+}
+
+function live(tekst) {
+  if (!tekst) return;
+  $("titel").style.opacity = 0;
+  const w = $("woord"); w.classList.remove("zakt", "slijt"); w.style.opacity = 1; w.style.filter = "";
+  w.textContent = tekst; w.style.fontSize = tekst.includes(" ") ? "clamp(28px,4.4vw,60px)" : "";
+}
+async function verbind() {
+  deel = ""; definitief = "";
+  const token = await verseSleutel();
+  if (!token || !opnemen) return;
+  const url = `${LIVE}?model_id=scribe_v2_realtime&language_code=nl&audio_format=pcm_16000&commit_strategy=manual&token=${encodeURIComponent(token)}`;
+  const sock = new WebSocket(url); ws = sock; wsOpen = false;
+  sock.onopen = () => { if (ws !== sock) return; wsOpen = true; for (const b of rij) sock.send(b); rij = []; };
+  sock.onmessage = e => {
+    if (ws !== sock) return;
+    let m; try { m = JSON.parse(e.data); } catch { return; }
+    if (m.message_type === "partial_transcript") { deel = m.text || ""; live((definitief + " " + deel).trim()); }
+    else if (m.message_type === "committed_transcript") {
+      definitief = (definitief + " " + (m.text || "")).trim(); deel = "";
+      live(definitief); opDefinitief?.(definitief);
+    } else if (m.error || /error|exceeded|limited|throttled|overflow|exhausted/.test(m.message_type || "")) {
+      console.warn("live verstaan:", m); opDefinitief?.(null);
+    }
+  };
+  sock.onerror = sock.onclose = () => { if (ws === sock) { wsOpen = false; opDefinitief?.(null); } };
+}
+
+async function drukIn() {
+  if (opnemen) { stopOpname(); return; }          // tweede tik: klaar met roepen
+  if (starten) return;
+  audio(); kaartDicht();
+  ingedrukt = performance.now(); vast = true;
+  starten = (async () => {
+    try { await microfoon(); }
+    catch (e) { console.warn(e); status("Geen microfoon. Geef toestemming, of zet tekstinvoer aan bij ⚙."); return; }
+    nieuweRonde();
+    ruw = []; pcm16 = []; wachtrij = []; rij = []; opweg = 0; rest = new Float32Array(0); ws = null; wsOpen = false;
+    opnemen = true; verbind();
+    knopStand("luistert", "luistert"); $("probeer").classList.add("weg");
+    status(""); $("hint").textContent = vast ? "laat los om te roepen" : "tik nog eens om te roepen";
+    if (navigator.vibrate) navigator.vibrate(12);
+    niveau();
+    stopper = setTimeout(stopOpname, MAX_OPNAME);
+  })();
+  await starten; starten = null;
+}
+function laatLos() {
+  vast = false;
+  if (!opnemen) { if (starten) $("hint").textContent = "tik nog eens om te roepen"; return; }
+  if (performance.now() - ingedrukt >= VASTHOUDEN) stopOpname();
+  else $("hint").textContent = "tik nog eens om te roepen";   // korte tik: blijf luisteren tot de volgende tik
+}
+
+function wav(stukken) {
+  const n = stukken.reduce((a, s) => a + s.length, 0), buf = new ArrayBuffer(44 + n * 2), d = new DataView(buf);
+  const z = (o, s) => [...s].forEach((c, i) => d.setUint8(o + i, c.charCodeAt(0)));
+  z(0, "RIFF"); d.setUint32(4, 36 + n * 2, true); z(8, "WAVEfmt "); d.setUint32(16, 16, true); d.setUint16(20, 1, true);
+  d.setUint16(22, 1, true); d.setUint32(24, 16000, true); d.setUint32(28, 32000, true); d.setUint16(32, 2, true);
+  d.setUint16(34, 16, true); z(36, "data"); d.setUint32(40, n * 2, true);
+  let o = 44; for (const s of stukken) for (const v of s) { d.setInt16(o, v, true); o += 2; }
+  return new Blob([buf], { type: "audio/wav" });
+}
+
+async function stopOpname() {
+  if (!opnemen || stoppend) return;
+  stoppend = true; clearTimeout(stopper); hint();
+  // nog ±150 ms doorluisteren: het laatste woord valt anders half weg
+  await wacht(150);
+  opnemen = false; stoppend = false;
+  const mijn = ronde, sock = ws;
+  verstuur(true);
+  knopStand("denkt", "verstaat");
+  const duur = ruw.reduce((a, s) => a + s.length, 0) / ac.sampleRate;
+  if (duur < .35) { knopStand(); ws = null; sock?.close(); status("Te kort. Houd vast en roep."); probeer(); return; }
+  // je eigen roep valt meteen in de put, terwijl de Kamer zoekt
+  const eigen = ac.createBuffer(1, Math.round(duur * ac.sampleRate), ac.sampleRate);
+  let o = 0; for (const s of ruw) { eigen.copyToChannel(s, 0, o); o += s.length; }
+  speel(eigen, .7, 0); rimpel(.8);
+  // wacht op de definitieve tekst (live), hooguit even; anders wat er al stond, anders zelf laten verstaan
+  let tekst = await new Promise(klaar => {
+    if (!sock) return klaar(null);
+    opDefinitief = klaar; setTimeout(() => klaar(null), 2500);
+  });
+  opDefinitief = null; ws = null; sock?.close(); haalSleutel();
+  tekst = tekst || (definitief + " " + deel).trim();
+  if (mijn !== ronde) return;
+  try {
+    let r;
+    if (tekst) {
+      live(tekst); knopStand("denkt", "zoekt");
+      r = await vraag(`/kamer/zoek?gesproken=1&ui=${ui()}&w=${encodeURIComponent(tekst)}`);
+    } else {
+      r = await vraag(`/kamer/roep?ui=${ui()}`, { method: "POST", headers: { "Content-Type": "audio/wav" }, body: wav(pcm16) });
+    }
+    if (mijn !== ronde) return;
+    knopStand();
+    if (r.woord) $("veld").value = r.woord;
+    await roep(r, mijn);
+  } catch (e) { if (mijn === ronde) { knopStand(); status(T("De put", "De zaal") + " is stil (" + e + ")"); probeer(); } }
+}
+
+const knop = $("knop");
+knop.addEventListener("pointerdown", e => { e.preventDefault(); knop.setPointerCapture?.(e.pointerId); drukIn(); });
+knop.addEventListener("pointerup", laatLos);
+knop.addEventListener("pointercancel", laatLos);
+knop.addEventListener("contextmenu", e => e.preventDefault());
+knop.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); if (!e.repeat) drukIn(); } });
+knop.addEventListener("keyup", e => { if (e.key === "Enter") laatLos(); });
+
+// sneltoets: spatie, waar je ook bent (behalve in het tekstveld)
+const typtIn = () => document.activeElement === $("veld");
+addEventListener("keydown", e => {
+  if (e.key === "Escape") { kaartDicht(); $("paneel").hidden = true; }
+  if (e.code !== "Space" || typtIn()) return;
+  e.preventDefault();
+  if (!$("entree").hidden) { if (!e.repeat) neemPlaats(); return; }
+  if (!e.repeat) drukIn();
+});
+addEventListener("keyup", e => { if (e.code === "Space" && !typtIn()) { e.preventDefault(); laatLos(); } });
+
+// ── om te proberen: uitspraken die de Kamer vaak (of veelzeggend) doet ──
+const PROBEER = ["dank u wel voorzitter", "nog één vraag", "heel kort", "tot slot", "via de voorzitter", "ik zie een interruptie", "uw microfoon", "zo snel mogelijk", "voor de zomer", "na de zomer", "op enig moment", "te zijner tijd", "voor het kerstreces", "in gesprek", "in samenhang", "maatwerk", "draagvlak", "reflecteren", "nader onderzoek", "een taskforce", "daar ga ik niet over", "het is wat het is", "ik kan het niet mooier maken", "het is niet anders", "dat weet ik niet", "geen idee", "zoals ik al zei", "in herhaling", "herhaling van zetten", "langs elkaar heen praten", "ik hoor u", "wij luisteren", "geen antwoord op mijn vraag", "ja of nee", "bubbel", "echokamer", "theater", "circus", "poppenkast", "politieke spelletjes", "dit kabinet", "het vorige kabinet", "de mensen thuis", "de gewone Nederlander", "er is geen geld", "nooit meer", "lessen trekken", "onacceptabel", "onbestaanbaar", "dat klopt niet", "sorry", "het spijt me", "nou", "eigenlijk", "gewoon", "kijk", "glashelder", "excellent", "koffie", "gezellig"];
+function probeer() {
+  const p = $("probeer"), pool = [...PROBEER].sort(() => Math.random() - .5).slice(0, aanraak ? 3 : 4);
+  p.innerHTML = "";
+  for (const w of pool) {
+    const b = document.createElement("button"); b.textContent = w;
+    b.addEventListener("click", () => { p.classList.add("weg"); typ(w, "voorbeeld"); });
+    p.appendChild(b);
+  }
+  const a = document.createElement("button"); a.className = "ander"; a.textContent = "↻"; a.ariaLabel = "andere voorbeelden";
+  a.addEventListener("click", probeer); p.appendChild(a);
+  p.classList.remove("weg");
+}
+
+// ── instellingen ────────────────────────────────────────────────────
+function tekstinvoer(aan) {
+  document.body.classList.toggle("tekstinvoer", aan); $("tekstaan").checked = aan;
+  localStorage.setItem("echokamer-tekst", aan ? "1" : "");
+}
+$("instel").addEventListener("click", () => $("paneel").hidden = !$("paneel").hidden);
+$("tekstaan").addEventListener("change", e => { tekstinvoer(e.target.checked); if (e.target.checked) $("veld").focus(); });
+tekstinvoer(!!localStorage.getItem("echokamer-tekst") || new URLSearchParams(location.search).has("tekst"));
+
+function weergave(naam, gekozen) {
+  kamer = naam === "kamer";
+  document.body.classList.toggle("kamer", kamer);
+  for (const b of $("weergave").querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.ui === naam));
+  if (gekozen) { localStorage.setItem("echokamer-ui", naam); nieuweRonde(); knopStand(); $("stemmen").innerHTML = ""; status(""); }
+  $("ondertitel").textContent = T("Roep iets. De Tweede Kamer roept het terug.",
+    "Roep vanaf de publieke tribune. Het halfrond kan alleen herhalen wat er al gezegd is.");
+  $("titel").style.opacity = 1;
+  hint(); maat(); entree(kamer);
+}
+$("weergave").addEventListener("click", e => { const b = e.target.closest("button"); if (b) weergave(b.dataset.ui, true); });
+const gevraagd = new URLSearchParams(location.search).get("ui");
+weergave(["simpel", "kamer"].includes(gevraagd) ? gevraagd : localStorage.getItem("echokamer-ui") || "simpel");
+hint(); probeer(); haalSleutel();
+
+fetch("/kamer/status").then(r => r.json()).then(s => {
+  if (!s.ingelogd) status(`Eerst <a href="/kamer/login">inloggen bij gehoord.de</a>`, true);
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+echokamer.stemmy.nl {
+	encode gzip
+	request_body {
+		max_size 3MB
+	}
+	reverse_proxy 127.0.0.1:7847 {
+		# 'Connection: close'-trucs en trage clients houdt Caddy weg van de Python-server
+		transport http {
+			response_header_timeout 60s
+		}
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		Permissions-Policy "microphone=(self), camera=(), geolocation=()"
+		Content-Security-Policy "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self' wss://api.elevenlabs.io; media-src 'self' blob:; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+}

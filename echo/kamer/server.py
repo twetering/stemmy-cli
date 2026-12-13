@@ -1,0 +1,538 @@
+#!/usr/bin/env python3
+"""
+ECHOKAMER — roep iets, en de Tweede Kamer roept het terug.
+
+Je typt of spreekt een woord of korte zin in. gehoord.de zoekt waar het in de Kamer is gezegd;
+van elke treffer knippen we precies dat woord uit de Debat Direct-audio. Die stemmen
+komen terug uit de put, de een na de ander, steeds verder weg.
+
+    PYTHONPATH=src:. python -m echo.kamer.server        → http://localhost:7847/
+
+Een woord of een zin die letterlijk gezegd is: een koor van Kamerleden. Anders een woordketting
+(elk woord uit een andere mond).
+
+Los van de podcast-echo (echo/server.py): andere bron (gehoord.de + Debat Direct),
+geen woordindex vooraf maar zoeken op het moment zelf. Wel dezelfde put.
+
+Twee weergaven in index.html: 'simpel' (de put) en 'kamer' (het halfrond van boven: elke stem
+licht op en klinkt vanaf een vaste zetel, de voorzitter opent en schorst, de laatste echo slijt weg
+in de zaal). Wat bezoekers roepen komt in data/roepen.jsonl (zonder IP-adres).
+
+Snelheid: zoeken (gecachet) → meteen alle knipjobs parallel starten → de browser haalt
+elke clip op zodra hij klaar is en speelt hem direct af. Clips en zoekresultaten blijven
+op schijf, dus een woord dat al eens geroepen is komt meteen terug.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import secrets
+import os
+import re
+import threading
+import time
+import unicodedata
+from collections import defaultdict, deque
+from concurrent.futures import Future, ThreadPoolExecutor
+from datetime import datetime
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, urlparse
+from zoneinfo import ZoneInfo
+
+import requests
+
+from . import gehoord, knip
+
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent.parent
+NL = ZoneInfo("Europe/Amsterdam")
+PORT = 7847
+
+N_STEMMEN = 8            # zoveel echo's per roep
+RESERVE = 3              # zoveel treffers extra knippen voor als er een niet blijkt te kloppen
+ZOEK_LIMIT = 30          # zoveel treffers vragen we gehoord.de (we kiezen er N_STEMMEN uit)
+# tegen misbruik (de installatie staat publiek): per bezoeker en voor iedereen samen
+LIMIETEN = {
+    "roep":    dict(per_min=12, per_uur=150),     # zoekvragen per bezoeker
+    "sleutel": dict(per_min=10, per_uur=120),     # sleutels voor live verstaan per bezoeker
+    "upload":  dict(per_min=6, per_uur=60),       # opnames die de server zelf laat verstaan
+}
+NIEUW_PER_UUR = 300      # nieuwe (niet gecachete) zoekvragen voor iedereen samen: elk kost knipwerk
+SLEUTELS_PER_UUR = 900   # live-verstaan-sessies voor iedereen samen
+MAX_UPLOAD = 3_000_000   # bytes
+MAX_TEKENS = 80
+
+# wat bezoekers roepen, voor de testfase (zonder IP-adres: alleen een gezouten hash per bezoeker)
+ROEPEN = knip.DATA / "roepen.jsonl"
+_ZOUT = knip.DATA / "roepen_zout"
+_roepen_lock = threading.Lock()
+
+# de voorzitter: vaste uitspraken voor de Kamer-weergave (opening en schorsing)
+VOORZITTER = {"open": "ik open de vergadering", "tribune": "de publieke tribune", "schors": "ik schors de vergadering"}
+_voorzitter: dict[str, dict] = {}
+
+_werk = ThreadPoolExecutor(8)
+_jobs: dict[str, Future] = {}
+_jobs_lock = threading.Lock()
+_zoek_lock: dict[str, threading.Lock] = defaultdict(threading.Lock)
+
+
+class Teller:
+    """Glijdend venster: hoe vaak iets per minuut en per uur mag, per sleutel (ip of 'alle')."""
+    def __init__(self, per_min: int | None = None, per_uur: int | None = None):
+        self.grenzen = [(60, per_min), (3600, per_uur)]
+        self.log: dict[str, deque] = defaultdict(deque)
+        self.lock = threading.Lock()
+
+    def mag(self, wie: str) -> bool:
+        nu = time.time()
+        with self.lock:
+            log = self.log[wie]
+            while log and nu - log[0] > 3600:
+                log.popleft()
+            for venster, max_ in self.grenzen:
+                if max_ is not None and sum(1 for t in log if nu - t <= venster) >= max_:
+                    return False
+            log.append(nu)
+            return True
+
+
+_tellers = {naam: Teller(**g) for naam, g in LIMIETEN.items()}
+_nieuw = Teller(per_uur=NIEUW_PER_UUR)
+_sleutels_alle = Teller(per_uur=SLEUTELS_PER_UUR)
+_vraag = ThreadPoolExecutor(8)   # zoekvragen; gehoord.Poort bepaalt hoeveel er echt tegelijk gaan
+
+
+# ── treffers uit gehoord.de ──────────────────────────────────────────────
+
+_KOP = re.compile(r"^- (?P<titel>.+?) \(#(?P<debat>\d+), (?P<kamer>[^)]+)\) · (?P<datum>\d\d-\d\d-\d{4}) (?P<tijd>\d\d:\d\d(?::\d\d)?)")
+_SPREKER = re.compile(r'^\s+(?P<spreker>[^:"]+?): "(?P<tekst>.*)"\s*$')
+_LINK = re.compile(r"(https://gehoord\.de/beraadslagingen/\d+(?:\?segment=(\d+))?)")
+
+
+def treffers(result: dict) -> list[dict]:
+    """Lees de treffers uit het MCP-antwoord (structured als dat er is, anders de tekst)."""
+    uit, cur = [], None
+    for regel in gehoord.tekst(result).splitlines():
+        if m := _KOP.match(regel):
+            d, t = m["datum"], m["tijd"]
+            fmt = "%d-%m-%Y %H:%M:%S" if t.count(":") == 2 else "%d-%m-%Y %H:%M"
+            cur = dict(titel=m["titel"], debat=m["debat"], kamer=m["kamer"],
+                       moment=datetime.strptime(f"{d} {t}", fmt).replace(tzinfo=NL).isoformat(),
+                       precisie=1 if t.count(":") == 2 else 60)
+            uit.append(cur)
+        elif cur and (m := _SPREKER.match(regel)):
+            cur["spreker"], cur["tekst"] = m["spreker"].strip(), m["tekst"]
+        elif cur and (m := _LINK.search(regel)):
+            cur["link"] = m[1]
+            cur["fragment"] = m[2] or f"d{cur['debat']}-{cur['moment']}-{knip.norm(cur.get('tekst', ''))[:40]}"
+    return [t for t in uit if t.get("fragment") and t.get("tekst") and "Tweede" in t.get("kamer", "")]
+
+
+_NAAM_ERVOOR = re.compile(r"\b(meneer|mevrouw|mijnheer|collega|heer|minister|staatssecretaris|lid)\s+$")
+
+
+def kies(alle: list[dict], woord: str, n: int) -> list[dict]:
+    """
+    Liefst het woord los (niet als deel van een langer woord), veel verschillende sprekers,
+    en niet direct na 'meneer'/'mevrouw': dan is het meestal een verkeerd verstane naam.
+    """
+    doel = knip.norm(woord)
+    def naam(t):
+        tekst = f" {knip.norm(t.get('tekst', ''))} "
+        i = tekst.find(f" {doel}")
+        return i >= 0 and bool(_NAAM_ERVOOR.search(tekst[:i + 1]))
+    def los(t):
+        return f" {doel} " in f" {knip.norm(t.get('tekst', ''))} " and not naam(t)
+    gekozen, sprekers = [], set()
+    for ronde in (0, 1, 2):
+        for t in alle:
+            if t in gekozen or len(gekozen) >= n:
+                continue
+            nieuw = t.get("spreker") not in sprekers
+            if (ronde == 0 and los(t) and nieuw) or (ronde == 1 and los(t)) or (ronde == 2 and not naam(t)):
+                gekozen.append(t)
+                sprekers.add(t.get("spreker"))
+    return gekozen
+
+
+def _job(t: dict, woord: str) -> Future:
+    k = knip.sleutel(t["fragment"], woord)
+    with _jobs_lock:
+        f = _jobs.get(k)
+        if f is None or (f.done() and f.result() is None and not (knip.CLIPS / f"{k}.json").exists()):
+            f = _jobs[k] = _werk.submit(_veilig, t, woord)
+        return f
+
+
+def _veilig(t, woord):
+    try:
+        return knip.clip(t, woord)
+    except Exception as e:
+        print(f"  ⚠ knip {t.get('fragment')}: {e}", flush=True)
+        return None
+
+
+def _stem(t: dict, woord: str, rang: int) -> dict:
+    t = dict(t, rang=rang)
+    _job(t, woord)
+    return dict(id=knip.sleutel(t["fragment"], woord), spreker=t.get("spreker"), titel=t.get("titel"),
+                moment=t["moment"], link=t.get("link"), tekst=(t.get("tekst") or "")[:400])
+
+
+def _zoek(q: str) -> dict:
+    with _zoek_lock[q.lower()]:            # zelfde vraag tegelijk → één zoekopdracht
+        if gehoord.in_cache(q, ZOEK_LIMIT) is None and not _nieuw.mag("alle"):
+            raise gehoord.TeDruk("te veel nieuwe vragen dit uur")
+        return gehoord.zoek(q, limit=ZOEK_LIMIT)
+
+
+def schoon(tekst: str) -> str:
+    """Alleen woorden: letters, cijfers, apostrof en koppelteken; hooguit MAX_WOORDEN en MAX_TEKENS."""
+    tekst = unicodedata.normalize("NFC", tekst or "")[:400]
+    woorden = re.findall(r"[^\W_]+(?:['’-][^\W_]+)*", tekst)[:MAX_WOORDEN]
+    uit = " ".join(woorden).replace("’", "'")
+    return uit[:MAX_TEKENS].rsplit(" ", 1)[0] if len(uit) > MAX_TEKENS else uit
+
+
+def sleutel_live() -> str:
+    """Een sleutel voor één live-verstaan-sessie in de browser (15 min geldig, één keer bruikbaar)."""
+    r = requests.post("https://api.elevenlabs.io/v1/single-use-token/realtime_scribe",
+                      headers={"xi-api-key": os.environ["ELEVENLABS_API_KEY"]}, timeout=8)
+    r.raise_for_status()
+    return r.json()["token"]
+
+
+def _totaal(result: dict, standaard: int) -> int:
+    m = re.search(r"(\d+) treffer", gehoord.tekst(result))
+    return int(m[1]) if m else standaard
+
+
+def roep_woord(woord: str, n: int = N_STEMMEN, result: dict | None = None) -> dict:
+    """Eén woord (of een woordgroep die echt gezegd is): een koor van Kamerleden."""
+    t0 = time.time()
+    result = result or _zoek(woord)
+    alle = treffers(result)
+    t_zoek = time.time() - t0
+    stemmen = [_stem(t, woord, rang) for rang, t in enumerate(kies(alle, woord, n + RESERVE))]
+    return dict(modus="woord", woord=woord, totaal=_totaal(result, len(alle)), stemmen=stemmen, max=n,
+                laatst=alle[0]["moment"] if alle else None,      # gehoord.de geeft nieuwste eerst
+                timing=dict(zoeken=round(t_zoek, 2)))
+
+
+SLOT_STEMMEN = 4         # zoveel andere stemmen herhalen het laatste woord van een ketting
+MAX_WOORDEN = 8
+
+
+def roep_zin(zin: str) -> dict:
+    """
+    Een korte zin zoeken we eerst in zijn geheel. Is hij letterlijk gezegd, dan roept
+    de Kamer hem als koor terug, net als een los woord. Zei niemand hem, dan wordt het
+    een woordketting: elk woord uit een andere mond, en het laatste woord galmt na.
+    """
+    t0 = time.time()
+    woorden = re.findall(r"[\w'-]+", zin)[:MAX_WOORDEN]
+    zin = " ".join(woorden)
+    r = _zoek(zin)
+    if treffers(r):
+        out = roep_woord(zin, result=r)
+        out["modus"] = "zin"
+        return out
+    return ketting(woorden, t0)
+
+
+def ketting(woorden: list[str], t0: float) -> dict:
+    uniek = list(dict.fromkeys(w.lower() for w in woorden))
+    f_w = {w: _vraag.submit(_zoek, w) for w in uniek}
+    stukken, gebruikt = [], set()
+    for i, w in enumerate(woorden):
+        try:
+            alle = treffers(f_w[w.lower()].result())
+        except Exception:
+            alle = []
+        laatste = i == len(woorden) - 1
+        vers = [t for t in alle if t.get("spreker") not in gebruikt] or alle   # liefst een nieuwe mond
+        gekozen = kies(vers, w, 2 + (SLOT_STEMMEN if laatste else 0))
+        if gekozen:
+            gebruikt.add(gekozen[0].get("spreker"))
+        stukken.append(dict(woord=w, stemmen=[_stem(t, w, i if j < 2 else len(woorden) + j)
+                                              for j, t in enumerate(gekozen)]))
+    return dict(modus="ketting", woord=" ".join(woorden), ketting=stukken, totaal=0,
+                timing=dict(zoeken=round(time.time() - t0, 2)))
+
+
+def roep(tekst: str) -> dict:
+    tekst = schoon(tekst)
+    if not tekst:
+        return dict(stilte=True)
+    if " " in tekst:
+        return roep_zin(tekst)
+    return roep_woord(tekst)
+
+
+def voorzitter() -> dict:
+    """Opening en schorsing door echte voorzitters: een paar stemmen per uitspraak, één keer gezocht en geknipt."""
+    for soort, zin in VOORZITTER.items():
+        if soort not in _voorzitter:
+            try:
+                r = roep_woord(zin, n=4)
+                if r["stemmen"]:
+                    _voorzitter[soort] = dict(woord=zin, stemmen=r["stemmen"])
+            except Exception as e:
+                print(f"  ⚠ voorzitter {soort}: {e}", flush=True)
+    return _voorzitter
+
+
+def _zout() -> bytes:
+    if not _ZOUT.exists():
+        _ZOUT.parent.mkdir(parents=True, exist_ok=True)
+        _ZOUT.write_text(secrets.token_hex(16))
+    return _ZOUT.read_text().encode()
+
+
+def bewaar(ip: str, bron: str, ruw: str, ui: str, r: dict | None = None, code: int = 200):
+    """Eén regel per roep in data/roepen.jsonl. Geen IP-adres, wel een vaste anonieme bezoeker-code."""
+    regel = dict(t=datetime.now(NL).isoformat(timespec="seconds"),
+                 wie=hashlib.sha256(_zout() + ip.encode()).hexdigest()[:10],
+                 bron=bron[:12], ui=ui[:12], ruw=(ruw or "")[:300], code=code)
+    if r:
+        regel.update(woord=r.get("woord"), modus=r.get("modus") or ("stilte" if r.get("stilte") else None),
+                     totaal=r.get("totaal"),
+                     stemmen=len(r.get("stemmen") or []) or sum(len(k["stemmen"]) for k in r.get("ketting") or []))
+    try:
+        with _roepen_lock, ROEPEN.open("a") as f:
+            f.write(json.dumps(regel, ensure_ascii=False) + "\n")
+    except Exception as e:
+        print(f"  ⚠ bewaren: {e}", flush=True)
+
+
+def voorverwarmen(pad: Path, pauze: float = 6.0):
+    """
+    Woorden alvast zoeken (geen clips), rustig na elkaar zodat gehoord.de er geen last van
+    heeft. Alleen wat nog niet in de cache staat; zo blijft een zin met gewone woorden snel.
+    """
+    woorden = [w.strip().lower() for w in pad.read_text().splitlines() if w.strip() and not w.startswith("#")]
+    nieuw = [w for w in woorden if gehoord.in_cache(w, ZOEK_LIMIT) is None]
+    print(f"  voorverwarmen: {len(nieuw)} van {len(woorden)} woorden nog zoeken", flush=True)
+    for w in nieuw:
+        try:
+            _zoek(w)
+        except gehoord.NietIngelogd:
+            return
+        except Exception as e:
+            print(f"  ⚠ voorverwarmen {w}: {e}", flush=True)
+        time.sleep(pauze)
+    print("  voorverwarmen klaar", flush=True)
+
+
+def stt(audio: bytes, mime: str) -> str:
+    ext = {"audio/webm": "webm", "audio/ogg": "ogg", "audio/mp4": "m4a", "audio/wav": "wav"}.get(mime.split(";")[0], "webm")
+    r = requests.post("https://api.elevenlabs.io/v1/speech-to-text",
+                      headers={"xi-api-key": os.environ["ELEVENLABS_API_KEY"]},
+                      data={"model_id": "scribe_v2", "language_code": "nld", "tag_audio_events": "false"},
+                      files={"file": (f"roep.{ext}", audio, mime)}, timeout=20)
+    r.raise_for_status()
+    return r.json().get("text", "").strip()
+
+
+_VULWOORDEN = set("eh uh euh ehm uhm hm nou ja zo".split())
+
+
+def wat_je_riep(zin: str, max_woorden: int = 6) -> str:
+    """Wat er in de put valt: de laatste woorden van je roep, zonder 'eh' en 'nou' aan de randen."""
+    w = alles = re.findall(r"[\w'-]+", zin.lower())
+    w = list(w)
+    while w and w[0] in _VULWOORDEN:
+        w.pop(0)
+    while w and w[-1] in _VULWOORDEN:
+        w.pop()
+    return " ".join((w or alles)[-max_woorden:])
+
+
+# ── http ─────────────────────────────────────────────────────────────────
+
+class H(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    publiek = False          # online: geen inlogroutes, de token komt van de eigen Mac
+
+    def log_message(self, *a):
+        pass
+
+    def _send(self, code, body, ctype="application/json", extra: dict | None = None):
+        if isinstance(body, (dict, list)):
+            body = json.dumps(body, ensure_ascii=False).encode()
+        elif isinstance(body, str):
+            body = body.encode()
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        for k, v in (extra or {}).items():
+            self.send_header(k, v)
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _via_tunnel(self) -> bool:
+        """Rechtstreeks op localhost (SSH-tunnel), niet via Caddy: Caddy zet altijd X-Forwarded-For."""
+        return self.client_address[0] == "127.0.0.1" and not self.headers.get("X-Forwarded-For")
+
+    def _ip(self) -> str:
+        # achter Caddy is client_address altijd 127.0.0.1; Caddy zet het echte adres achteraan
+        if self.publiek and (xff := self.headers.get("X-Forwarded-For")):
+            return xff.split(",")[-1].strip()
+        return self.client_address[0]
+
+    def _te_vaak(self, soort: str = "roep") -> bool:
+        return not _tellers[soort].mag(self._ip())
+
+    def _eigen_pagina(self) -> bool:
+        """Alleen verzoeken vanaf de eigen pagina (geen andere sites die sleutels komen halen)."""
+        if not self.publiek:
+            return True
+        host = self.headers.get("Host", "")
+        bron = self.headers.get("Origin") or self.headers.get("Referer") or ""
+        return urlparse(bron).netloc == host
+
+    def _roep(self, woord: str, bron: str = "typ", ruw: str = "", ui: str = ""):
+        ruw = ruw or woord
+        woord = schoon(woord)
+        if not woord:
+            return self._send(400, {"fout": "geen woord"})
+        if self._te_vaak():
+            bewaar(self._ip(), bron, ruw, ui, code=429)
+            return self._send(429, {"fout": "even op adem komen", "schors": True})
+        try:
+            r = roep(woord)
+        except gehoord.NietIngelogd:
+            return self._send(401, {"fout": "niet ingelogd bij gehoord.de", "login": "/kamer/login"})
+        except gehoord.TeDruk:
+            bewaar(self._ip(), bron, ruw, ui, code=429)
+            return self._send(429, {"fout": "de put is even vol; roep zo nog eens", "vol": True})
+        except Exception as e:
+            return self._send(502, {"fout": str(e)[:200]})
+        bewaar(self._ip(), bron, ruw, ui, r)
+        return self._send(200, r)
+
+    def do_GET(self):
+        u = urlparse(self.path)
+        q = {k: v[0] for k, v in parse_qs(u.query).items()}
+        p = u.path.rstrip("/")
+        if p in ("", "/kamer", "/echokamer"):
+            return self._send(200, (HERE / "index.html").read_bytes(), "text/html; charset=utf-8",
+                              {"Cache-Control": "no-store"})
+        if p == "/kamer/status":
+            return self._send(200, {"ingelogd": gehoord.ingelogd()})
+        if self.publiek and p in ("/kamer/login", "/kamer/callback") and not self._via_tunnel():
+            return self._send(404, {})
+        if p == "/kamer/login":
+            url = gehoord.login_url(f"http://localhost:{self.server.server_port}/kamer/callback")
+            return self._send(302, b"", "text/plain", {"Location": url})
+        if p == "/kamer/callback":
+            try:
+                gehoord.login_terug(q["code"], q["state"])
+            except Exception as e:
+                return self._send(400, f"Inloggen mislukt: {e}", "text/plain; charset=utf-8")
+            return self._send(302, b"", "text/plain", {"Location": "/kamer"})
+        if p == "/kamer/zoek":
+            w = ruw = q.get("w", "")[:400]
+            bron = q.get("bron") or "typ"
+            if q.get("gesproken"):
+                w, bron = wat_je_riep(w), "stem"
+                print(f"  gesproken: {schoon(ruw)!r} → {schoon(w)!r}", flush=True)
+            return self._roep(w, bron, ruw, q.get("ui", ""))
+        if p == "/kamer/voorzitter":
+            return self._send(200, _voorzitter, extra={"Cache-Control": "max-age=300"})
+        if p == "/kamer/werker.js":
+            return self._send(200, (HERE / "werker.js").read_bytes(), "text/javascript; charset=utf-8",
+                              {"Cache-Control": "max-age=3600"})
+        if p.startswith("/kamer/clip/"):
+            k = re.sub(r"[^0-9a-f]", "", p.rsplit("/", 1)[1])
+            mp3 = knip.CLIPS / f"{k}.mp3"
+            if not mp3.exists():
+                f = _jobs.get(k)
+                if f is None:
+                    return self._send(404, {})
+                try:
+                    f.result(timeout=20)
+                except Exception:
+                    pass
+            if mp3.exists() and (knip.CLIPS / f"{k}.json").exists():
+                return self._send(200, mp3.read_bytes(), "audio/mpeg", {"Cache-Control": "max-age=31536000"})
+            return self._send(404, {})
+        self._send(404, {})
+
+    def do_POST(self):
+        u = urlparse(self.path)
+        pad, ui = u.path, (parse_qs(u.query).get("ui") or [""])[0]
+        if pad == "/kamer/sleutel":
+            if not self._eigen_pagina():
+                return self._send(403, {"fout": "alleen vanaf de echokamer"})
+            if self._te_vaak("sleutel") or not _sleutels_alle.mag("alle"):
+                return self._send(429, {"fout": "even op adem komen"})
+            try:
+                return self._send(200, {"token": sleutel_live()})
+            except Exception as e:
+                return self._send(502, {"fout": f"geen sleutel: {e}"[:160]})
+        if pad != "/kamer/roep":
+            return self._send(404, {})
+        lengte = int(self.headers.get("Content-Length") or 0)
+        soort = self.headers.get("Content-Type", "")
+        if not 0 < lengte <= MAX_UPLOAD or not soort.startswith("audio/"):
+            return self._send(413, {"fout": "die opname past niet in de put"})
+        if not self._eigen_pagina():
+            return self._send(403, {"fout": "alleen vanaf de echokamer"})
+        if self._te_vaak("upload"):
+            return self._send(429, {"fout": "even op adem komen"})
+        body = self.rfile.read(lengte)
+        t0 = time.time()
+        try:
+            zin = stt(body, self.headers.get("Content-Type", "audio/webm"))
+        except Exception as e:
+            return self._send(502, {"fout": f"verstaan mislukt: {e}"[:200]})
+        woord = schoon(wat_je_riep(zin))
+        print(f"  verstaan (upload): {schoon(zin)!r} → {woord!r}", flush=True)
+        if not woord:
+            bewaar(self._ip(), "upload", zin, ui, {"stilte": True})
+            return self._send(200, {"stilte": True, "zin": zin})
+        t_stt = time.time() - t0
+        if self._te_vaak():
+            bewaar(self._ip(), "upload", zin, ui, code=429)
+            return self._send(429, {"fout": "even op adem komen", "schors": True})
+        try:
+            r = roep(woord)
+        except gehoord.NietIngelogd:
+            return self._send(401, {"fout": "niet ingelogd bij gehoord.de", "login": "/kamer/login"})
+        except gehoord.TeDruk:
+            bewaar(self._ip(), "upload", zin, ui, code=429)
+            return self._send(429, {"fout": "de put is even vol; roep zo nog eens", "vol": True})
+        except Exception as e:
+            return self._send(502, {"fout": str(e)[:200]})
+        bewaar(self._ip(), "upload", zin, ui, r)
+        r["zin"] = zin
+        r.setdefault("timing", {})["verstaan"] = round(t_stt, 2)
+        self._send(200, r)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--port", type=int, default=PORT)
+    ap.add_argument("--publiek", action="store_true",
+                    help="voor online: alleen localhost luisteren (achter Caddy); inloggen bij gehoord.de kan dan alleen via een SSH-tunnel")
+    ap.add_argument("--warm", type=Path, default=HERE / "veelwoorden.txt",
+                    help="woorden (één per regel) die rustig vooraf gezocht worden; --warm '' om over te slaan")
+    a = ap.parse_args()
+    from dotenv import load_dotenv
+    load_dotenv(ROOT / ".env", override=True)
+    print(f"ECHOKAMER · {'ingelogd' if gehoord.ingelogd() else 'nog niet ingelogd'} bij gehoord.de · http://localhost:{a.port}/")
+    if gehoord.ingelogd():
+        threading.Thread(target=voorzitter, daemon=True).start()
+    if a.warm and a.warm.is_file() and gehoord.ingelogd():
+        threading.Thread(target=voorverwarmen, args=(a.warm,), daemon=True).start()
+    H.publiek = a.publiek
+    # publiek: achter Caddy/nginx of een tunnel, dus alleen localhost
+    ThreadingHTTPServer(("127.0.0.1" if a.publiek else "0.0.0.0", a.port), H).serve_forever()
+
+
+if __name__ == "__main__":
+    main()
