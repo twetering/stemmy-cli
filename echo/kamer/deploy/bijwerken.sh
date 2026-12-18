@@ -18,7 +18,7 @@ VUIL=$(git status --porcelain -- echo/kamer echo/tafel)
 if [ -n "$VUIL" ] && [ -z "$TOCH" ]; then
   echo "Niet-gecommitte wijzigingen; eerst committen (of TOCH=1):"; echo "$VUIL"; exit 1
 fi
-COMMIT=$(git rev-parse --short HEAD)$([ -n "$VUIL" ] && echo "+werkmap")
+COMMIT=$(git rev-parse --short HEAD)${VUIL:+ +werkmap}
 TAK=$(git rev-parse --abbrev-ref HEAD)
 
 rsync -a --delete --exclude data/ --exclude __pycache__ echo/kamer/ "$HOST":/opt/echokamer/echo/kamer/
