@@ -1,14 +1,41 @@
 #!/bin/bash
 # Echokamer bijwerken op de Hetzner-server (via Tailscale). Draai vanuit de repo-root:
 #   bash echo/kamer/deploy/bijwerken.sh
+#
+# Wat live staat is altijd een commit: met niet-gecommitte wijzigingen in echo/kamer of echo/tafel weigert dit script
+# (forceren: TOCH=1). Na een geslaagde uitrol krijgt die commit een tag deploy/echokamer-JJJJMMDD-UUMM,
+# en de server weet welke versie hij draait (/kamer/status → versie).
+#
+# Terug naar een eerdere versie:
+#   git tag -l 'deploy/echokamer-*'                       # wat er ooit live stond
+#   git checkout <tag> -- echo/kamer echo/tafel && TOCH=1 bash echo/kamer/deploy/bijwerken.sh
+#   git checkout HEAD -- echo/kamer echo/tafel             # daarna je werkmap weer terug
 set -e
 HOST=${HOST:-root@100.90.23.44}
+cd "$(git rev-parse --show-toplevel)"
+
+VUIL=$(git status --porcelain -- echo/kamer echo/tafel)
+if [ -n "$VUIL" ] && [ -z "$TOCH" ]; then
+  echo "Niet-gecommitte wijzigingen; eerst committen (of TOCH=1):"; echo "$VUIL"; exit 1
+fi
+COMMIT=$(git rev-parse --short HEAD)$([ -n "$VUIL" ] && echo "+werkmap")
+TAK=$(git rev-parse --abbrev-ref HEAD)
+
 rsync -a --delete --exclude data/ --exclude __pycache__ echo/kamer/ "$HOST":/opt/echokamer/echo/kamer/
 # De Tafel (podcast-VR): pagina's, en het pakket met clips zoals gebouwd door echo/tafel/bouw.py
 rsync -a --delete --exclude data/ --exclude __pycache__ echo/tafel/ "$HOST":/opt/echokamer/echo/tafel/
 [ -f echo/tafel/data/pakket.json ] && rsync -a echo/tafel/data/pakket.json echo/tafel/data/clips "$HOST":/opt/echokamer/echo/tafel/data/
+printf '{"commit": "%s", "tak": "%s", "uitgerold": "%s"}\n' "$COMMIT" "$TAK" "$(date -u +%Y-%m-%dT%H:%MZ)" \
+  | ssh "$HOST" 'cat > /opt/echokamer/echo/kamer/data/versie.json'
 ssh "$HOST" 'chown -R echokamer:echokamer /opt/echokamer &&
   cp /opt/echokamer/echo/kamer/deploy/echokamer.service /etc/systemd/system/ &&
   cp /opt/echokamer/echo/kamer/deploy/Caddyfile.echokamer /etc/caddy/sites/echokamer.caddy &&
   systemctl daemon-reload && systemctl restart echokamer && systemctl reload caddy &&
   systemctl is-active echokamer caddy'
+
+if [ -z "$VUIL" ]; then
+  TAG="deploy/echokamer-$(date +%Y%m%d-%H%M)"
+  git tag "$TAG" HEAD && echo "uitgerold: $COMMIT ($TAK) · tag $TAG"
+else
+  echo "uitgerold: $COMMIT ($TAK) · GEEN tag: er stonden niet-gecommitte wijzigingen live"
+fi

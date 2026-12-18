@@ -604,7 +604,11 @@ class H(BaseHTTPRequestHandler):
             return self._send(200, (HERE / "index.html").read_bytes(), "text/html; charset=utf-8",
                               {"Cache-Control": "no-store"})
         if p == "/kamer/status":
-            return self._send(200, {"ingelogd": gehoord.ingelogd()})
+            try:            # welke commit draait hier (geschreven door deploy/bijwerken.sh)
+                versie = json.loads((knip.DATA / "versie.json").read_text())
+            except Exception:
+                versie = None
+            return self._send(200, {"ingelogd": gehoord.ingelogd(), "versie": versie})
         if self.publiek and p in ("/kamer/login", "/kamer/callback") and not self._via_tunnel():
             return self._send(404, {})
         if p == "/kamer/login":
