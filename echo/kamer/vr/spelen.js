@@ -17,7 +17,8 @@ import {
   voorJe, hoofd, controllers, bevestig, zetPanner, SERIF, SANS, gloed, stof, stofWeg, muisStraal,
 } from "/kamer/vr/kern.js";
 import * as kern from "/kamer/vr/kern.js";
-import { oordeel } from "/kamer/vr/match.js";
+import { oordeel, dekking } from "/kamer/vr/match.js";
+
 
 
 export function maakSpelen(X) {
@@ -250,10 +251,11 @@ export function maakSpelen(X) {
         if (!gezet && w.split(" ").length >= 2 && nu - oor.veranderd > 1.3 && kern.micNiveau() < .2) {
           kern.oorSignaal("mis", { waar: "ontwijken", verwacht: ZETTEN.map(z => z.kort).join(" / "), gehoord: w, klank: false }); oor.verbruik();
         }
-        // wat je ook zegt: zolang je praat, staat er een wand van licht voor je (praten ís ontwijken)
-        const n = kern.micNiveau();
-        if (n > .3) { this.praat = (this.praat || 0) + dt; this.praatT = nu; } else if (nu - (this.praatT || 0) > .5) this.praat = 0;
-        if (this.praat > .35) {
+        // een wand van licht, maar alleen als je op weg bent naar een ontwijkzin (lage drempel: 30% van de kernwoorden,
+        // 'daar…' of 'goede…' is al genoeg). Willekeurige woorden houden niets tegen.
+        const n = kern.micNiveau(), op = w ? Math.max(...ZETTEN.map(z => dekking(z.zeg, w).score)) : 0;
+        if (op >= .3 && (n > .2 || nu - oor.veranderd < 1)) { this.praat = (this.praat || 0) + dt; this.praatT = nu; } else if (nu - (this.praatT || 0) > .5) this.praat = 0;
+        if (this.praat > .15) {
           if (muur.material.opacity < .2) { muur.position.copy(voorJe(1.15, -.05)); kijkNaar(muur); klank(muur.position, "bonk", .35); }
           muur.material.opacity = Math.min(.95, .35 + n * .8); this.muurTot = Math.max(this.muurTot || 0, nu + .8);
         }

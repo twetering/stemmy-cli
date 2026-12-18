@@ -26,7 +26,7 @@ function afstand(a, b) {
 }
 // kleine woorden die bijna altijd wel ergens voorbijkomen: tellen niet mee als bewijs
 const LOS = new Set(("de het een en of in op te van voor met aan om dat die dit deze is ik u je we wij ze er dan nu ook maar wel niet al zo "
-  + "over bij naar uit door als wat hoe wie zijn was heeft hebben mijn uw ons onze hun eh ehm nou ja nee").split(" "));
+  + "over bij naar uit door als wat hoe wie zijn was heeft hebben ga gaat gaan mijn uw ons onze hun eh ehm nou ja nee").split(" "));
 
 
 // dekking: welk deel van de verwachte woorden hoorden we? → { score 0..1, raak: indexen, n, inhoud: geraakte inhoudswoorden, vreemd }
