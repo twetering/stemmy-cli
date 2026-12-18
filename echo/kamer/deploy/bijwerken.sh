@@ -36,6 +36,9 @@ ssh "$HOST" 'chown -R echokamer:echokamer /opt/echokamer &&
 if [ -z "$VUIL" ]; then
   TAG="deploy/echokamer-$(date +%Y%m%d-%H%M)"
   git tag "$TAG" HEAD && echo "uitgerold: $COMMIT ($TAK) · tag $TAG"
+  # back-up buiten deze Mac: de tak en de tag naar GitHub (lukt het niet, dan is de uitrol toch gelukt)
+  git push -q origin "$TAK" "refs/tags/$TAG" 2>/dev/null && echo "naar GitHub: $TAK + $TAG" || echo "let op: push naar GitHub mislukt"
+
 else
   echo "uitgerold: $COMMIT ($TAK) · GEEN tag: er stonden niet-gecommitte wijzigingen live"
 fi

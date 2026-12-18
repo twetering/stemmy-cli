@@ -23,7 +23,7 @@
   .kpi span { color:var(--text-secondary); font-size:12px; }
   .grid { display:grid; grid-template-columns:repeat(12, 1fr); gap:14px; }
   section { background:var(--surface-1); border:1px solid var(--rand); border-radius:8px; padding:18px 20px; grid-column:span 12; min-width:0; }
-  .h6 { grid-column:span 6; } .h4 { grid-column:span 4; } .h8 { grid-column:span 8; }
+  .h6 { grid-column:span 6; } .h4 { grid-column:span 4; } .h8 { grid-column:span 8; } .h12 { grid-column:span 12; }
   @media (max-width:900px) { .h6, .h4, .h8 { grid-column:span 12; } }
   h2 { font-weight:300; font-size:14px; margin:0 0 2px; }
   .uitleg { color:var(--text-secondary); font-size:12px; margin:0 0 14px; }
@@ -69,6 +69,10 @@
 
     <section class="h6"><h2>Van … naar …</h2><p class="uitleg">De vaakste overstappen tussen ervaringen.</p><div id="overgangen"></div></section>
     <section class="h6"><h2>Spelmomenten</h2><p class="uitleg">Wat er in de spellen gebeurt (geraakt, ontweken, gevonden, schoten).</p><div id="spel"></div></section>
+
+    <section class="h6"><h2>Verstaan: herkend per ervaring</h2><p class="uitleg">Zei de bezoeker wat de ervaring verwachtte? Score = deel van de verwachte kernwoorden. <span id="oorDruk"></span></p><div id="verstaan"></div></section>
+    <section class="h6"><h2>Verstaan: snelheid</h2><p class="uitleg">Van je eerste klank tot het eerste verstane woord. parakeet = live, parakeet-heel = terugval bij drukte (per zin), scribe = ElevenLabs (alleen speeltuin). <span id="oorLive"></span></p><div id="latentie"></div></section>
+    <section class="h12"><h2>Niet herkend</h2><p class="uitleg">Wat er verwacht werd en (alleen met het vinkje) wat het oor hoorde: hier zie je of de drempel of het verstaan moet bijgesteld.</p><div id="oormis"></div></section>
 
     <section class="h8"><h2>Wat mensen zeggen</h2><p class="uitleg">Alleen van bezoekers die het vinkje aanzetten. Stem wordt nooit bewaard, alleen tekst.</p><div id="uitspraken"></div></section>
     <section class="h4"><h2>Woorden</h2><p class="uitleg">Vaakst gezegd, zonder stopwoorden.</p><div id="woorden"></div></section>
@@ -141,6 +145,13 @@ async function laad() {
   balken($("apparaten"), d.apparaten);
   tabel($("overgangen"), ["van", "naar", "keer"], d.overgangen.map(o => [esc(o.van), esc(o.naar), o.n]), [2]);
   tabel($("spel"), ["ervaring", "moment", "keer"], d.spel.map(o => [esc(o.ervaring), esc(o.wat), o.n]), [2]);
+  const V = d.verstaan || { per: [], latentie: [], mis: [] };
+  tabel($("verstaan"), ["waar", "uitingen", "herkend", "score (mediaan)"], V.per.map(o => [esc(o.waar), o.n, pct(o.herkend_pct), o.score_mediaan == null ? "–" : o.score_mediaan + "%"]), [1, 2, 3]);
+  tabel($("latentie"), ["bron", "keer", "mediaan", "p90"], V.latentie.map(o => [esc(o.bron), o.n, o.mediaan + " ms", o.p90 + " ms"]), [1, 2, 3]);
+  $("oorLive").textContent = `Live stromen: ${V.live || 0} · terugval: ${V.terugval || 0}.`;
+  const O = d.oor; $("oorDruk").textContent = O ? `Nu: ${O.stromen}/${O.max} sprekers · verstaan ${O.ms_mediaan ?? "–"} ms (p90 ${O.ms_p90 ?? "–"}) · tussenresultaten overgeslagen ${O.overgeslagen} van ${O.verstaan + O.overgeslagen} · 'vol' ${O.vol}× · sinds herstart.` : "";
+  tabel($("oormis"), ["wanneer", "waar", "bron", "verwacht", "gehoord", "score"], V.mis.map(o => [esc(String(o.ts).slice(5, 16).replace("T", " ")), esc(o.waar), esc(o.bron), esc(o.verwacht || "–"), o.gehoord ? esc(o.gehoord) : '<span class="leeg">(geen toestemming)</span>', o.score == null ? "–" : o.score + "%"]), [5]);
+
   tabel($("uitspraken"), ["wanneer", "ervaring", "sec", "wat er gezegd werd"], d.uitspraken.map(u => [wanneer(u.ts), esc(u.modus) + (u.versie === "lab" ? ' <span class="tag">lab</span>' : ""), u.sec ?? "", esc(u.tekst)]), [2]);
   balken($("woorden"), d.woorden.slice(0, 25));
   tabel($("roepen"), ["wanneer", "gezegd", "in de put", "stemmen"], d.roepen.map(u => [wanneer(u.ts), esc(u.tekst), esc(u.woord ?? ""), u.stemmen ?? ""]), [3]);

@@ -24,9 +24,10 @@ from . import knip
 MAP = knip.DATA / "meet"
 NL = ZoneInfo("Europe/Amsterdam")
 _slot = threading.Lock()
-SOORTEN = {"sessie", "modus_start", "modus_einde", "bril", "mic", "spraak", "spel", "einde", "menu", "fps", "fout", "weg", "toestemming", "stt"}
+SOORTEN = {"sessie", "modus_start", "modus_einde", "bril", "mic", "spraak", "spel", "einde", "menu", "fps", "fout", "weg", "toestemming", "stt", "oor"}
 VELDEN = {"s", "t", "m", "vr", "modus", "sec", "meters", "hoe", "aan", "hz", "staat", "woorden", "live", "tekst", "wat", "missers",
-          "stem", "spel", "knop", "fps", "traag", "waar", "xr", "mic", "spraak", "b", "h", "ref", "eigen"}
+          "stem", "spel", "knop", "fps", "traag", "waar", "xr", "mic", "spraak", "b", "h", "ref", "eigen",
+          "score", "ms", "bron", "verwacht", "gehoord"}
 MODI = {"katheder": "Spreken", "archief": "Dwalen", "gehoor": "Luisteren", "ontwijk": "Ontwijken", "aanzet": "Aanzetten", "zomer": "Uitstellen"}
 
 
@@ -97,6 +98,8 @@ def samenvatting(dagen: int = 30, versie: str = "alle") -> dict:
     per_modus = defaultdict(lambda: {"starts": 0, "sessies": set(), "sec": [], "kort": 0, "einde": 0, "meters": [], "fps": [], "traag": 0, "frames": 0})
     menu, fouten, overgang, laatst, hoe = Counter(), Counter(), Counter(), Counter(), Counter()
     woorden, uitspraken, spel = Counter(), [], Counter()
+    oor_per = defaultdict(lambda: {"n": 0, "herkend": 0, "score": []})       # verstaan: per ervaring herkend of niet
+    oor_lat, oor_mis, oor_live = defaultdict(list), [], Counter()
     per_dag = defaultdict(lambda: {"sessies": 0, "bril": 0, "bezoekers": set()})
     for sid, d in s.items():
         ev = sorted(d["ev"], key=lambda e: e.get("t", 0))
@@ -150,7 +153,21 @@ def samenvatting(dagen: int = 30, versie: str = "alle") -> dict:
                 menu[e.get("knop") or "?"] += 1
             elif e["s"] == "fout":
                 fouten[(e.get("tekst") or "?")[:140] + (f"  ({e['waar']})" if e.get("waar") else "")] += 1
+            elif e["s"] == "oor":
+                w = e.get("wat")
+                if w == "latentie" and e.get("ms") is not None:
+                    oor_lat[e.get("bron") or "?"].append(e["ms"])
+                elif w in ("herkend", "mis"):
+                    o = oor_per[e.get("waar") or "?"]; o["n"] += 1; o["herkend"] += w == "herkend"
+                    if isinstance(e.get("score"), (int, float)):
+                        o["score"].append(e["score"])
+                    if w == "mis":
+                        oor_mis.append({"ts": e["ts"], "waar": e.get("waar"), "verwacht": e.get("verwacht"), "gehoord": e.get("gehoord"),
+                                        "score": e.get("score"), "bron": e.get("bron")})
+            elif e["s"] == "stt" and e.get("live") is not None:
+                oor_live["live" if e["live"] else "terugval"] += 1
             elif e["s"] == "spel":
+
                 spel[(MODI.get(e.get("m"), e.get("m") or "?"), e.get("wat") or "?")] += 1
             elif e["s"] == "spraak" and e.get("tekst"):
                 uitspraken.append({"ts": e["ts"], "modus": MODI.get(e.get("m"), e.get("m") or "lobby"), "sec": e.get("sec"),
@@ -201,5 +218,12 @@ def samenvatting(dagen: int = 30, versie: str = "alle") -> dict:
         "fouten": fouten.most_common(12), "woorden": woorden.most_common(40),
         "uitspraken": sorted(uitspraken, key=lambda x: x["ts"], reverse=True)[:150],
         "roepen": list(reversed(roepen))[:150],
+        "verstaan": {
+            "per": sorted(({"waar": w, "n": o["n"], "herkend_pct": _pct(o["herkend"], o["n"]), "score_mediaan": _med(o["score"])}
+                           for w, o in oor_per.items()), key=lambda x: -x["n"]),
+            "latentie": [{"bron": b, "n": len(v), "mediaan": _med(v), "p90": sorted(v)[int(len(v) * .9)]} for b, v in oor_lat.items() if v],
+            "live": oor_live.get("live", 0), "terugval": oor_live.get("terugval", 0),
+            "mis": sorted(oor_mis, key=lambda x: x["ts"], reverse=True)[:80]},
+
         "sessies": sorted(sessies, key=lambda x: x["ts"], reverse=True)[:60],
     }

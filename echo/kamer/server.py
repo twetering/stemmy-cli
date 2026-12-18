@@ -112,6 +112,7 @@ _tellers = {naam: Teller(**g) for naam, g in LIMIETEN.items()}
 _nieuw = Teller(per_uur=NIEUW_PER_UUR)
 _sleutels_alle = Teller(per_uur=SLEUTELS_PER_UUR)
 _coach_dag = Teller(per_uur=60)                 # de stemcoach: hooguit 60 beurten per uur voor iedereen samen (± $0,20)
+_heel_ip = Teller(per_min=20)                   # eigen oor in één keer (bij drukte): hooguit 20 uitingen per minuut per bezoeker
 _meet_ip = Teller(per_min=30)                   # speltest-metingen: hooguit 30 pakketjes per minuut per bezoeker
 _dash_fout = Teller(per_min=8)                  # dashboard: niet eindeloos wachtwoorden proberen
 _leen_alle = Teller(per_uur=10)                 # leen je stem (ElevenLabs stem-naar-stem): hooguit 10 beurten per uur, samen
@@ -528,14 +529,19 @@ class H(BaseHTTPRequestHandler):
         return not _tellers[soort].mag(self._ip())
 
     def _oor(self, pad: str):
-        body = self._lees(int(self.headers.get("Content-Length") or 0), 200_000)
-        if not self._uit_lab() or not self._eigen_pagina():
-            return self._send(403, {"fout": "alleen in de speeltuin"})
+        # eigen oor, voor iedereen: wat je zegt wordt hier verstaan en meteen weggegooid; het gaat nergens anders heen
+        body = self._lees(int(self.headers.get("Content-Length") or 0), 700_000)
+        if not self._eigen_pagina():
+            return self._send(403, {"fout": "alleen vanaf de echokamer"})
         if not oor.beschikbaar():
             return self._send(503, {"fout": "geen eigen oor geïnstalleerd"})
         try:
             if pad == "/kamer/oor/begin":
-                return self._send(200, {"id": oor.begin()})
+                return self._send(200, {"id": oor.begin(self._ip())})
+            if pad == "/kamer/oor/heel":           # terugval bij drukte: in één keer, na het loslaten
+                if not _heel_ip.mag(self._ip()):
+                    return self._send(429, {"fout": "even op adem komen"})
+                return self._send(200, {"tekst": oor.heel(body)})
             m = re.fullmatch(r"/kamer/oor/([0-9a-f]{16})(/einde)?", pad)
             if not m:
                 return self._send(404, {})
@@ -544,6 +550,8 @@ class H(BaseHTTPRequestHandler):
             return self._send(200, oor.stuk(m.group(1), body))
         except KeyError:
             return self._send(410, {"fout": "die stroom is er niet meer"})
+        except RuntimeError as e:
+            return self._send(503, {"fout": str(e)[:40]})      # 'vol': de pagina valt terug op /kamer/oor/heel
         except Exception as e:
             return self._send(503, {"fout": f"oor: {e}"[:160]})
 
@@ -643,7 +651,8 @@ class H(BaseHTTPRequestHandler):
             if p.endswith(".json"):
                 dagen = int(q.get("dagen", "30")) if q.get("dagen", "30").isdigit() else 30
                 versie = q.get("versie") if q.get("versie") in ("lab", "publiek") else "alle"
-                return self._send(200, meten.samenvatting(dagen, versie), extra={"Cache-Control": "no-store"})
+                return self._send(200, {**meten.samenvatting(dagen, versie), "oor": oor.drukte()}, extra={"Cache-Control": "no-store"})
+
             return self._send(200, (HERE / "dashboard.html").read_bytes(), "text/html; charset=utf-8",
                               {"Cache-Control": "no-store", "X-Robots-Tag": "noindex"})
         if u.path in ("/lab", "/lab/", "/kamer/lab", "/speeltuin"):     # de speeltuin: dezelfde code, met alle experimenten

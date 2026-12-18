@@ -23,7 +23,9 @@ from . import knip
 MODEL = knip.DATA / "oor" / "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8"
 SR = 16000
 STIL_NA = .6          # zoveel stilte en het stuk is af
-MAX_STUK = 12.0       # langer dan dit: toch afronden
+MAX_STUK = 8.0        # langer dan dit: toch afronden (en elk tussenresultaat blijft betaalbaar)
+MAX_STROMEN = 10      # tegelijk sprekende bezoekers; daarboven: in één keer verstaan na het loslaten (/kamer/oor/heel)
+PER_IP = 2
 ELKE = .5             # opnieuw verstaan als er zoveel nieuwe audio is
 
 _herkenner = None
@@ -55,22 +57,32 @@ def warm():
 
 
 _laatst_ms = 0
+_teller = {"verstaan": 0, "overgeslagen": 0, "heel": 0, "vol": 0, "ms": []}
 
 
-def _verstaan(x) -> str:
+def _verstaan(x, wacht: bool = True):
+    """Eén keer verstaan. wacht=False (tussenresultaten): is het model bezet, sla dan over (None).
+    Zo zakt bij drukte alleen het live meelezen in; de eindtekst komt er altijd, hooguit iets later."""
     global _laatst_ms
     h = _model()
-    with _verstaan_slot:
+    if not _verstaan_slot.acquire(blocking=wacht):
+        _teller["overgeslagen"] += 1
+        return None
+    try:
         t = time.perf_counter()
         s = h.create_stream()
         s.accept_waveform(SR, x)
         h.decode_stream(s)
         _laatst_ms = round((time.perf_counter() - t) * 1000)
+        _teller["verstaan"] += 1; _teller["ms"] = (_teller["ms"] + [_laatst_ms])[-200:]
         return s.result.text.strip()
+    finally:
+        _verstaan_slot.release()
 
 
 class Stroom:
-    def __init__(self):
+    def __init__(self, ip: str = ""):
+        self.ip = ip
         import numpy as np
         self.np = np
         self.stuk = np.zeros(0, np.float32)
@@ -99,9 +111,10 @@ class Stroom:
         if self.gesproken > .25 and (self.stil >= STIL_NA or duur >= MAX_STUK):
             self._rond_af()
         elif self.gesproken > .25 and self.sinds >= ELKE:
-            self.sinds = 0
-            self.deel = _verstaan(self.stuk)
-            self.ms = _laatst_ms
+            t = _verstaan(self.stuk, wacht=False)
+            if t is not None:
+                self.sinds = 0
+                self.deel, self.ms = t, _laatst_ms
         elif not self.gesproken and duur > 3:                 # alleen stilte: niet bewaren
             self.stuk = self.stuk[-SR // 2:]
 
@@ -126,13 +139,30 @@ def _opruimen():
             _stromen.pop(k, None)
 
 
-def begin() -> str:
+def begin(ip: str = "") -> str:
     _opruimen()
-    if len(_stromen) > 6:
+    if len(_stromen) >= MAX_STROMEN or sum(1 for s in _stromen.values() if s.ip == ip) >= PER_IP:
+        _teller["vol"] += 1
         raise RuntimeError("vol")
     k = secrets.token_hex(8)
-    _stromen[k] = Stroom()
+    _stromen[k] = Stroom(ip)
     return k
+
+
+def heel(pcm: bytes) -> str:
+    """Terugval bij drukte: de hele uiting (16 kHz int16, max 20 s) in één keer, na het loslaten. Ook dit blijft hier."""
+    import numpy as np
+    x = np.frombuffer(pcm[: len(pcm) // 2 * 2], np.int16).astype(np.float32)[: SR * 20] / 32768
+    _teller["heel"] += 1
+    return (_verstaan(x) or "") if len(x) > SR * .3 else ""
+
+
+def drukte() -> dict:
+    ms = sorted(_teller["ms"])
+    return {"stromen": len(_stromen), "max": MAX_STROMEN, "verstaan": _teller["verstaan"], "overgeslagen": _teller["overgeslagen"],
+            "heel": _teller["heel"], "vol": _teller["vol"], "ms_mediaan": ms[len(ms) // 2] if ms else None,
+            "ms_p90": ms[int(len(ms) * .9)] if ms else None, "geladen": _herkenner is not None}
+
 
 
 def stuk(k: str, pcm: bytes) -> dict:

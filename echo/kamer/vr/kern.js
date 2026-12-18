@@ -813,6 +813,13 @@ export function oorSignaal(soort, info = {}) {
   else if (soort === "mis") { oorStaat.kleur = GRIJS; oorStaat.flits = .9; oorStaat.schud = nu; oorStaat.tot = nu + 1.3; if (info.klank !== false) klank(oorRing.getWorldPosition(_oorP).clone(), "mis", .3); }
   if (soort === "herkend" || soort === "mis") oorStaat.oordeel = { soort, ...info, t: nu };
   if (soort !== "woorden") { oorLog.push({ t: nu, soort, ...info }); if (oorLog.length > 40) oorLog.shift(); }
+  // speltest: hoe goed verstaat de Echokamer je? (wat je zei alleen met het vinkje)
+  const bron = verstaanBron.eigen ? (heel ? "parakeet-heel" : "parakeet") : "scribe";
+  if (soort === "latentie") meet("oor", { wat: "latentie", ms: info.ms, bron });
+  else if (soort === "herkend" || soort === "mis")
+    meet("oor", { wat: soort, waar: info.waar || null, bron, score: typeof info.score === "number" ? Math.round(info.score * 100) : null,
+      verwacht: info.verwacht ? String(info.verwacht).slice(0, 160) : null, ...(toestemming.spraak && info.gehoord ? { gehoord: String(info.gehoord).slice(0, 240) } : {}) });
+
   oorDev(true);
 }
 // elk tussenresultaat: zijn er woorden bij gekomen? (en, voor de ontwikkelaar: hoe snel na je eerste klank)
@@ -866,9 +873,20 @@ function oorDev(nu = false) {
   }
 }
 // ── eigen oor (speeltuin): verstaan op onze eigen server; er gaat niets naar buiten en er wordt niets bewaard ──
-export const verstaanBron = { get eigen() { return LAB && localStorage.getItem("ek-stt") === "eigen"; },
-  set eigen(v) { v ? localStorage.setItem("ek-stt", "eigen") : localStorage.removeItem("ek-stt"); meet("stt", { eigen: !!v }); } };
-let eigenOor = null;      // { id, stukken, n, bezig, opDeel, dicht }
+// Iedereen verstaat via het eigen oor. Alleen in de speeltuin kun je ter vergelijking ElevenLabs Scribe kiezen.
+export const verstaanBron = { get eigen() { return !LAB || localStorage.getItem("ek-stt") !== "scribe"; },
+  set eigen(v) { v ? localStorage.removeItem("ek-stt") : localStorage.setItem("ek-stt", "scribe"); meet("stt", { eigen: !!v }); } };
+let eigenOor = null, heel = null;      // eigenOor: { id, stukken, n, bezig, opDeel } · heel: terugval zonder live stroom
+// Terugval bij drukte (de server heeft geen live stroom meer vrij): wij knippen zelf op stiltes, en elke uiting gaat
+// na 0,7 s stilte in één keer naar /kamer/oor/heel. Ook dat blijft op onze eigen server; je krijgt per zin je woorden.
+function heelStuur() {
+  const h = heel; if (!h || !h.n) return h?.bezig || Promise.resolve();
+  const alles = new Int16Array(h.n); let i = 0; for (const s of h.buf) { alles.set(s, i); i += s.length; } h.buf = []; h.n = 0; h.praat = false; h.stil = 0;
+  if (alles.length < 16000 * .3) return h.bezig;
+  h.bezig = h.bezig.then(() => fetch("/kamer/oor/heel", { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: alles.buffer }))
+    .then(r => r?.ok ? r.json() : {}).then(j => { if (j.tekst) { definitief = `${definitief} ${j.tekst}`.trim(); h.opDeel?.(definitief); } }).catch(() => {});
+  return h.bezig;
+}
 function oorStuur(eind = false) {
   const o = eigenOor; if (!o || o.bezig || (!o.n && !eind)) return o?.bezig || Promise.resolve();
   const buf = new Int16Array(o.n); let i = 0; for (const s of o.stukken) { buf.set(s, i); i += s.length; } o.stukken = []; o.n = 0;
@@ -882,6 +900,13 @@ function verstuur(commit) {
   const pcm = naar16k(wachtrij); wachtrij = []; opweg = 0;
   if (pcm.length) pcm16.push(pcm);
   if (eigenOor) { if (pcm.length) { eigenOor.stukken.push(pcm); eigenOor.n += pcm.length; } if (eigenOor.n >= 6400) oorStuur(); return; }
+  if (heel) {
+    if (pcm.length) { heel.buf.push(pcm); heel.n += pcm.length; }
+    if (micNiveau() > .35) { heel.praat = true; heel.stil = 0; } else if (heel.praat) heel.stil += pcm.length / 16000;
+    if ((heel.praat && heel.stil > .7) || heel.n > 16000 * 12) heelStuur();
+    else if (!heel.praat && heel.n > 16000 * 2) { heel.buf = heel.buf.slice(-3); heel.n = heel.buf.reduce((a, s) => a + s.length, 0); }   // alleen stilte: niet bewaren
+    return;
+  }
   if (lokaal) return;                  // geen live verstaan: alleen bewaren, straks in één keer naar de server
   const u8 = new Uint8Array(pcm.buffer); let s = "";
   for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
@@ -895,13 +920,17 @@ export async function begSpreken({ opDeel, autoStop } = {}) {
   ruw = []; wachtrij = []; rijtje = []; pcm16 = []; lokaal = false; opweg = 0; rest = new Float32Array(0); definitief = ""; deel = ""; wsOpen = false;
   spraak = 0; stil = 0; opStil = autoStop || null; opnemen = true; eigenOor = null;
   const opDeel0 = opDeel; opDeel = t => { hoorWoorden(t); opDeel0?.(t); };          // het ringetje ziet elk woord binnenkomen
+  heel = null;
+
   Object.assign(oorStaat, { woorden: 0, tekst: "", spraakBegin: 0, bron: verstaanBron.eigen ? "parakeet" : "scribe" });
   if (verstaanBron.eigen) {             // eigen oor: lukt het niet, dan géén terugval naar buiten; dan verstaan we niets
     const j = await fetch("/kamer/oor/begin", { method: "POST" }).then(r => r.ok ? r.json() : null).catch(() => null);
     if (!opnemen) return false;
     if (j?.id) eigenOor = { id: j.id, stukken: [], n: 0, bezig: null, opDeel };
-    else lokaal = true;
+    else heel = { buf: [], n: 0, praat: false, stil: 0, bezig: Promise.resolve(), opDeel };       // druk: per zin, na het loslaten
+    meet("stt", { eigen: true, live: !!j?.id });
     return true;
+
   }
   const token = await neemSleutel();
   if (!opnemen) return false;
@@ -928,7 +957,8 @@ export async function eindSpreken() {
   if (verstaanBron.eigen) {             // eigen oor: het laatste stukje, dan de tekst; de stroom is daarna weg
     const o = eigenOor; let tekst = "";
     if (o) { await o.bezig; await oorStuur(true); tekst = await fetch(`/kamer/oor/${o.id}/einde`, { method: "POST" }).then(r => r.json()).then(j => j.tekst || "").catch(() => (definitief + " " + deel).trim()); }
-    eigenOor = null; pcm16 = [];
+    else if (heel) { await heelStuur(); await heel.bezig; tekst = definitief; }
+    eigenOor = null; heel = null; pcm16 = [];
     meet("spraak", { sec: +duur.toFixed(1), woorden: tekst ? tekst.split(/\s+/).length : 0, live: !!o, eigen: true, ...(toestemming.spraak && tekst ? { tekst: tekst.slice(0, 600) } : {}) });
     return { tekst, eigen };
   }
