@@ -1,1 +1,3 @@
 data/
+# sfeer en effecten (ElevenLabs, één keer gemaakt met geluid.py): wél bewaren
+!vr/geluid/*.mp3
