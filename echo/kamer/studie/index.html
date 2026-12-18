@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Echokamer · studie — wat de Kamer verraadt als je luistert</title>
+<style>
+:root{--bg:#0f0e0c;--vlak:#191714;--lijn:#2c2924;--tekst:#e9e4da;--zacht:#a59d8f;--goud:#e8c87a;--goud2:#b8954a;--rood:#d9826b;--blauw:#8fb3d1}
+*{box-sizing:border-box}
+html{background:var(--bg);color:var(--tekst);font:17px/1.6 Georgia,"Iowan Old Style","Times New Roman",serif}
+body{margin:0}
+main{max-width:860px;margin:0 auto;padding:56px 22px 120px}
+h1{font-size:2.5rem;line-height:1.1;margin:.2em 0 .3em;font-weight:normal;letter-spacing:-.01em}
+h2{font-size:1.6rem;font-weight:normal;margin:2.6em 0 .2em;border-top:1px solid var(--lijn);padding-top:1.2em}
+h3{font:600 .8rem/1.3 ui-sans-serif,system-ui,sans-serif;letter-spacing:.12em;text-transform:uppercase;color:var(--goud);margin:2em 0 .6em}
+.kicker{font:600 .75rem ui-sans-serif,system-ui,sans-serif;letter-spacing:.18em;text-transform:uppercase;color:var(--goud)}
+.lead{font-size:1.18rem;color:#d8d1c4}
+p{margin:.7em 0}
+a{color:var(--goud)}
+small,.meta{font:.78rem/1.45 ui-sans-serif,system-ui,sans-serif;color:var(--zacht)}
+.cijfers{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:26px 0}
+.cijfer{background:var(--vlak);border:1px solid var(--lijn);border-radius:8px;padding:12px 14px}
+.cijfer b{display:block;font:500 1.6rem/1.1 ui-sans-serif,system-ui,sans-serif;color:var(--tekst)}
+.cijfer span{font:.75rem/1.3 ui-sans-serif,system-ui,sans-serif;color:var(--zacht)}
+.toc{font:.88rem/1.9 ui-sans-serif,system-ui,sans-serif;columns:2;column-gap:28px;margin:18px 0}
+.toc a{color:var(--tekst);text-decoration:none;border-bottom:1px solid var(--lijn)}
+.clips{display:flex;flex-direction:column;gap:8px;margin:14px 0}
+.clip{display:flex;gap:12px;align-items:flex-start;background:var(--vlak);border:1px solid var(--lijn);border-radius:8px;padding:10px 12px;cursor:pointer}
+.clip:hover{border-color:var(--goud2)}
+.clip.speelt{border-color:var(--goud)}
+.knop{flex:0 0 34px;height:34px;border-radius:50%;border:1px solid var(--goud2);display:grid;place-items:center;color:var(--goud);font:14px ui-sans-serif,system-ui}
+.clip.speelt .knop{background:var(--goud);color:#111}
+.clip q{display:block;font-style:italic;quotes:"“" "”"}
+.clip .wie{font:.75rem ui-sans-serif,system-ui,sans-serif;color:var(--zacht);margin-top:2px}
+.clip .extra{font:.8rem/1.4 ui-sans-serif,system-ui,sans-serif;color:var(--goud);margin-top:4px}
+.alles{font:600 .75rem ui-sans-serif,system-ui,sans-serif;letter-spacing:.08em;text-transform:uppercase;background:none;border:1px solid var(--goud2);color:var(--goud);border-radius:20px;padding:6px 14px;cursor:pointer}
+.vr{border-left:3px solid var(--goud);background:linear-gradient(90deg,#221e16,transparent);padding:12px 16px;margin:18px 0;border-radius:0 8px 8px 0}
+.vr b{color:var(--goud);font:600 .72rem ui-sans-serif,system-ui,sans-serif;letter-spacing:.14em;text-transform:uppercase;display:block;margin-bottom:2px}
+.let{border-left:3px solid var(--rood);padding:8px 14px;margin:14px 0;font-size:.95rem;color:#dcc9bf}
+table{border-collapse:collapse;width:100%;font:.85rem/1.4 ui-sans-serif,system-ui,sans-serif;margin:12px 0}
+th{text-align:left;color:var(--zacht);font-weight:500;border-bottom:1px solid var(--lijn);padding:6px 8px}
+td{border-bottom:1px solid #221f1b;padding:6px 8px;vertical-align:top}
+td.n{text-align:right;font-variant-numeric:tabular-nums}
+.balk{height:12px;background:var(--goud2);border-radius:0 4px 4px 0;display:inline-block;vertical-align:middle}
+.rij{display:grid;grid-template-columns:140px 1fr 52px;gap:10px;align-items:center;font:.82rem ui-sans-serif,system-ui,sans-serif;padding:2px 0}
+.rij:hover{background:#1d1b17}
+.rij .w{text-align:right;color:var(--zacht);font-variant-numeric:tabular-nums}
+.woorden{font:.9rem/1.9 ui-sans-serif,system-ui,sans-serif}
+.woorden span{display:inline-block;margin:0 6px 0 0}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+@media(max-width:640px){.duo{grid-template-columns:1fr}.toc{columns:1}h1{font-size:2rem}.rij{grid-template-columns:110px 1fr 46px}}
+.trend{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px;margin:14px 0}
+.trend figure{margin:0;background:var(--vlak);border:1px solid var(--lijn);border-radius:8px;padding:10px 12px}
+.trend figcaption{font:600 .8rem ui-sans-serif,system-ui,sans-serif;margin-bottom:4px}
+.trend svg{width:100%;height:auto;overflow:visible}
+.vragen{font:.88rem/1.5 ui-sans-serif,system-ui,sans-serif}
+.vragen ol{padding-left:1.4em;margin:.4em 0 1.2em}
+.vragen li{margin:.25em 0}
+.vragen h4{font:600 .9rem ui-sans-serif,system-ui,sans-serif;color:var(--goud);margin:1.4em 0 .2em}
+.concept{background:var(--vlak);border:1px solid var(--lijn);border-radius:10px;padding:16px 18px;margin:16px 0}
+.concept h4{margin:0 0 .2em;font-size:1.25rem;font-weight:normal}
+.concept .grond{font:.8rem/1.5 ui-sans-serif,system-ui,sans-serif;color:var(--zacht);margin-top:8px}
+.tip{position:fixed;pointer-events:none;background:#000d;border:1px solid var(--lijn);padding:4px 8px;border-radius:4px;font:.75rem ui-sans-serif,system-ui,sans-serif;display:none;z-index:9}
+</style>
+</head>
+<body>
+<main>
+<div class="kicker">Echokamer · studie · december 2026</div>
+<h1>Wat de Kamer verraadt als je luistert</h1>
+<p class="lead">Ik heb de Tweede Kamer van april tot en met december 2026 doorgemeten: 7,2 miljoen gesproken woorden, honderden geknipte zinnen en een AI die kan horen. De vraag was waar de Echokamer meer kan zijn dan een gimmick. Het antwoord zit in wat er <em>niet</em> gezegd wordt: het uitstel, het ontwijken, de formule die van mond tot mond gaat, en wie er zogenaamd namens jou praat.</p>
+
+<div class="cijfers">
+  <div class="cijfer"><b>237</b><span>debatten (apr–dec 2026)</span></div>
+  <div class="cijfer"><b>51.728</b><span>sprekersfragmenten</span></div>
+  <div class="cijfer"><b>7,2 mln</b><span>woorden Kamer, tegen 4,1 mln woorden podcast als ijkpunt</span></div>
+  <div class="cijfer"><b>100+</b><span>geknipte zinnen, akoestisch gemeten</span></div>
+  <div class="cijfer"><b>€ 0,12</b><span>uitgegeven aan GPT-6.3 Astra (budget € 5)</span></div>
+</div>
+
+<p><button class="alles" id="stilKnop" onclick="stil()">■ stil</button> <small>Klik een citaat om de echte zin te horen, geknipt uit Debat Direct.</small></p>
+
+<nav class="toc">
+  <a href="#janee">1 · Ja of nee?</a><br>
+  <a href="#uitstel">2 · De taal van het uitstel</a><br>
+  <a href="#herinnering">3 · Een frase die rondgaat</a><br>
+  <a href="#thuis">4 · De mensen thuis</a><br>
+  <a href="#koor">5 · Formules en koren</a><br>
+  <a href="#kamertaal">6 · Kamertaal tegen huiskamertaal</a><br>
+  <a href="#stem">7 · De stem: tempo en melodie</a><br>
+  <a href="#astra">8 · Een AI die luistert</a><br>
+  <a href="#nadoen">9 · Doe het na: een score die werkt</a><br>
+  <a href="#trend">10 · Woorden door de tijd</a><br>
+  <a href="#concepten">11 · Zeven VR-ervaringen</a><br>
+  <a href="#vragen">12 · 120 onderzoeksvragen</a><br>
+  <a href="#nietwerkte">13 · Wat niet werkte</a><br>
+  <a href="#lezen">14 · Om verder te lezen</a>
+</nav>
+
+<!-- 1 ------------------------------------------------------------------>
+<h2 id="janee">1 · Ja of nee?</h2>
+<p>Het hardste wapen van een Kamerlid bestaat uit drie woorden: <em>ja of nee?</em>. In ons corpus komt die vraag 26 keer aan een bewindspersoon voor, en 105 keer de zachtere variant: <em>is de minister bereid… / het met mij eens…</em>. Luister hoe het antwoord begint.</p>
+<div class="clips">
+  <div class="clip" data-src="jaofnee_klaver"><div class="knop">▶</div><div><q>Is er afgesproken dat er een correctie naar rechts moet plaatsvinden (…), ja of nee?</q><div class="wie">Jesse Klaver (PRO) · 17 nov 2026</div></div></div>
+  <div class="clip" data-src="jaofnee_jetten"><div class="knop">▶</div><div><q>Neen, voorzitter, er zijn geen sideletters met andere afspraken. Wat wij hebben afgesproken, en daar kom ik zometeen uitgebreider op terug, is dat…</q><div class="wie">Rob Jetten, minister-president · direct daarna</div></div></div>
+  <div class="clip" data-src="jaofnee_yesilgoz"><div class="knop">▶</div><div><q>…zonder dat daar rechtse partijen bij aansluiten, ja of nee? — Voorzitter, ik herken dat punt vanuit het kabinet niet.</q><div class="wie">vraag uit de Kamer, direct gevolgd door het antwoord van het kabinet · 18 nov 2026</div></div></div>
+  <div class="clip" data-src="jaofnee_vermeer"><div class="knop">▶</div><div><q>Echt, meneer Oosterhuis, geeft u gewoon eens aan, vindt u dit een eerlijke boodschap naar de mensen in Nederland, ja of nee?</q><div class="wie">Henk Vermeer (BBB) · 4 nov 2026</div></div></div>
+</div>
+<p>Jetten zegt het eerst: <em>neen</em>. Dan breidt het antwoord zich uit, met een uitstel erin (<em>daar kom ik zometeen op terug</em>) en een nieuw frame. Dat is het patroon dat Bull &amp; Mayer en Rasiah beschrijven: de vraag wordt formeel beantwoord en inhoudelijk verplaatst.</p>
+<div class="let"><b>Methodelesje.</b> In het tekst-transcript van gehoord.de begint Jettens antwoord met <em>Er zijn geen sideletters</em>. Het woord <em>Neen</em> ontbreekt, en bij Vermeers vraag net zo. Mijn eerste telling op tekst gaf daardoor "81% geeft geen ja of nee". Die telling kan niet kloppen: het transcript slikt juist de kortste en belangrijkste woorden aan het begin van een beurt in. <b>Dit onderzoek moet op audio gebeuren.</b> Gelukkig is dat precies wat de Echokamer heeft.</div>
+<div class="vr"><b>VR · Het kruisverhoor</b>Jij staat aan de interruptiemicrofoon en stelt een echte ja-of-nee-vraag uit het archief. Uit het kabinetsvak komt het echte antwoord. Daarna druk je zelf: <em>ja · nee · ontweken</em>. Na tien vragen zie je je oordeel naast dat van alle andere bezoekers. Zo verandert de ervaring in een publiek annotatie-experiment, met echte data over wat mensen ontwijken vinden.</div>
+
+<!-- 2 ------------------------------------------------------------------>
+<h2 id="uitstel">2 · De taal van het uitstel</h2>
+<p>Ik telde formules per 10.000 woorden, apart voor het kabinet en voor de Kamer. Het verschil is geen stijl. Het is een machtsverhouding: wie antwoorden moet, verschuift het antwoord naar later.</p>
+<table id="uitstelTabel"><thead><tr><th>formule</th><th class="n">kabinet</th><th class="n">Kamer</th><th>hoeveel vaker bij het kabinet</th></tr></thead><tbody></tbody></table>
+<small>Per 10.000 woorden. <em>Tijdsbelofte</em> = "na de zomer / voor de zomer / voor het kerstreces / in het voorjaar / eind van het jaar". Opvallend: <em>toezegging</em> zegt iedereen even vaak; de Kamer vraagt erom, het kabinet geeft ze.</small>
+<div class="clips">
+  <div class="clip" data-src="vooruit_eerenberg"><div class="knop">▶</div><div><q>Ik kan er helaas nog niet op vooruitlopen. U heeft gezien dat er ambtelijk al heel veel opties in kaart worden gebracht.</q><div class="wie">Eelco Eerenberg, staatssecretaris · 22 sep 2026</div></div></div>
+  <div class="clip" data-src="vooruit_heerma"><div class="knop">▶</div><div><q>Daar kunnen ook inhoudelijke redenen voor zijn, dus daar wil ik niet op vooruitlopen.</q><div class="wie">Pieter Heerma, minister van Binnenlandse Zaken · 9 sep 2026</div></div></div>
+</div>
+<div class="vr"><b>VR · Het uitstelloket</b>Elke tijdsbelofte uit het archief ("na de zomer", "voor het kerstreces") valt als envelop in een postvak met een datum. Je loopt langs de wand van vakjes, en de vakjes waarvan de datum voorbij is gloeien. Koppel dit aan de officiële toezeggingenregistratie van de Tweede Kamer. Dan wordt het een echte controle: <em>is deze belofte nagekomen?</em> Journalistiek is dit het sterkste concept, want het eindigt in een lijst met namen en datums.</div>
+
+<!-- 3 ------------------------------------------------------------------>
+<h2 id="herinnering">3 · Een frase die rondgaat</h2>
+<p>"Geen actieve herinnering" werd in 2021 het geheugenverlies van een premier. In het archief van 2026 komt de frase precies drie keer voor, en nooit meer als verdediging. Ze is een citaat geworden: spot, een geschiedenisles, en een minister die haar onbedoeld terugzegt. Ondertussen zat Rutte zelf in september bij een enquête.</p>
+<div class="clips">
+  <div class="clip" data-src="herinnering_boon"><div class="knop">▶</div><div><q>Ze hebben waarschijnlijk geen actieve herinnering aan zoals we de VVD kennen. Maar weet u wie wél actieve herinneringen hebben?</q><div class="wie">Maikel Boon (PVV) · 28 sep 2026: <em>spot</em></div></div></div>
+  <div class="clip" data-src="herinnering_keijzer"><div class="knop">▶</div><div><q>Niemand, maar dan ook helemaal niemand die vandaag in Nederland in de rondte loopt, heeft hiermee te maken gehad of heeft daar een actieve herinnering aan.</q><div class="wie">Mona Keijzer · 15 okt 2026: <em>retorische versterking</em></div></div></div>
+  <div class="clip" data-src="herinnering_vanweel"><div class="knop">▶</div><div><q>…die eigenlijk niet in Nederland hebben geleefd, allemaal geen actieve herinnering hebben aan…</q><div class="wie">David van Weel, minister van Justitie · 26 nov 2026: <em>letterlijk gebruik</em></div></div></div>
+  <div class="clip" data-src="rutte_scherp"><div class="knop">▶</div><div><q>Dat herinner ik me niet zo scherp, maar dat is prima.</q><div class="wie">Mark Rutte · openbaar verhoor, 7 sep 2026</div></div></div>
+</div>
+<p>Bij dat verhoor heb ik geteld hoe vaak Rutte "weet ik niet meer / herinner ik me niet" zei. Het waren drie keer in 32.000 woorden. De frase is dus vooral een mythe die de Kamer zelf blijft herhalen. Dat is een echo in de letterlijke zin.</p>
+<div class="vr"><b>VR · De echo van een zin</b>Eén frase reist door de zaal. Je hoort haar uitgesproken op het originele moment, en daarna springt ze van zetel naar zetel, telkens in een nieuwe betekenis: verweer, spot, citaat. De tijdlijn loopt als een lichtspoor door het halfrond. Kandidaten: <em>geen actieve herinnering</em>, <em>het is wat het is</em>, <em>mensen thuis</em>, <em>kartel</em>.</div>
+
+<!-- 4 ------------------------------------------------------------------>
+<h2 id="thuis">4 · De mensen thuis</h2>
+<p>Wie spreekt er namens <em>jou</em>? Ik telde hoe vaak elke fractie zich beroept op "het volk": <em>mensen thuis, gewone Nederlander, hardwerkende, Nederlanders, ons land, onze mensen, de burger</em>.</p>
+<div id="volkBalk"></div>
+<small>Per 10.000 woorden per fractie. De verrassing staat bovenaan: DENK beroept zich het vaakst op "Nederlanders", vóór de PVV. Populistische retoriek loopt niet langs links en rechts; zie Otjes &amp; Louwerse over links- en rechtspopulisme in de Kamer. Het verschil tussen de top en de onderkant is een factor zeven.</small>
+<div class="clips">
+  <div class="clip" data-src="thuis_wilders"><div class="knop">▶</div><div><q>En zeg ik tegen de mensen thuis: laat u niet wijsmaken dat er geen geld is.</q><div class="wie">Geert Wilders (PVV) · 16 sep 2026</div></div></div>
+  <div class="clip" data-src="thuis_heutink"><div class="knop">▶</div><div><q>Maar u, de mensen thuis, moet ons dan iets beloven.</q><div class="wie">Hidde Heutink (Groep Markuszower) · 1 jul 2026</div></div></div>
+  <div class="clip" data-src="thuis_prickaertz"><div class="knop">▶</div><div><q>En uiteindelijk gaan de mensen thuis hiervoor de rekening betalen.</q><div class="wie">Erwin Prickaertz (PVV) · 1 jul 2026</div></div></div>
+</div>
+<div class="vr"><b>VR · Jij bent de mensen thuis</b>Je zit op een huiskamerbank midden in de plenaire zaal. Telkens als iemand "de mensen thuis" aanspreekt, draait die persoon zich naar je toe en valt er een spotlicht op de bank. Na vijf minuten weet je wie het meest tegen je praat, en wie er nooit iets tegen je zegt. Je voelt het als gezien worden, niet als een staafdiagram.</div>
+
+<!-- 5 ------------------------------------------------------------------>
+<h2 id="koor">5 · Formules en koren</h2>
+<p>Ik zocht naar reeksen van acht woorden die minstens drie verschillende sprekers letterlijk gebruiken. Na het parlementaire ritueel (<em>gaat over tot de orde van de dag</em>) is de grootste gedeelde formule een suggestieve vraag: <b>"Is de minister het met mij eens dat…"</b>, 23 keer, van VVD tot DENK. Een vraag die het antwoord al bevat. Hoor ze achter elkaar:</p>
+<div class="clips">
+  <div class="clip" data-src="eens_wendel"><div class="knop">▶</div><div><q>Is de minister het met mij eens dat dit geen realistische noodoplossingen zijn?</q><div class="wie">Hilde Wendel (VVD)</div></div></div>
+  <div class="clip" data-src="eens_kroger"><div class="knop">▶</div><div><q>Is de minister het met mij eens dat voor subsidies en aanbestedingen de OESO-richtlijnen verplicht zouden moeten zijn?</q><div class="wie">Suzanne Kröger (GL-PvdA)</div></div></div>
+  <div class="clip" data-src="eens_maes"><div class="knop">▶</div><div><q>Is de minister het met mij eens dat (…) inzet op terugkeer en het tegengaan van illegale migratie de meeste aandacht vragen?</q><div class="wie">Nicole Maes (VVD)</div></div></div>
+  <div class="clip" data-src="eens_dassen"><div class="knop">▶</div><div><q>Is de minister het met mij eens dat de Europese Veiligheidsraad er nu echt moet komen…</q><div class="wie">Laurens Dassen (Volt)</div></div></div>
+</div>
+<p><button class="alles" onclick="koor(['eens_wendel','eens_kroger','eens_maes','eens_dassen'])">▶ als koor, tegelijk</button></p>
+<p>Andere formules die over fractiegrenzen heen gaan: <em>ik denk dat het belangrijk is dat we</em> (20 sprekers), <em>mijn vraag aan de minister is dan ook</em> (15), <em>want het kan toch niet zo zijn dat</em> (7, van GL-PvdA tot CU), <em>en dan heb ik het nog niet eens</em> (7).</p>
+<div class="vr"><b>VR · Het formulekoor</b>Dit is de Echokamer in haar zuiverste vorm. Je zegt zelf het begin, <em>"Is de minister het met mij eens dat…"</em>, en de zaal vult de rest aan met twintig echte afmakers, op hun eigen plek, eerst na elkaar en daarna als koor. Het werkt al met de bestaande speech-engine.</div>
+
+<!-- 6 ------------------------------------------------------------------>
+<h2 id="kamertaal">6 · Kamertaal tegen huiskamertaal</h2>
+<p>Ik zette 7,2 miljoen Kamerwoorden tegenover 4,1 miljoen woorden uit Nederlandse podcasts (het stemmy-archief) en mat met een log-likelihood-toets welke woorden het meest bij één kant horen.</p>
+<div class="duo">
+  <div><h3>Kamertaal: haast nergens anders</h3><p class="woorden" id="kamerWoorden"></p></div>
+  <div><h3>Huiskamertaal: in de Kamer haast niet</h3><p class="woorden" id="huisWoorden"></p></div>
+</div>
+<p>Wat opvalt: de Kamer heeft geen <em>je</em> en geen <em>jij</em>. Iedereen spreekt via de voorzitter, in de derde persoon. Het gesprek is <em>gemedieerd</em>. Tutoyeren komt nog voor, het meest bij JA21 (2,4 per 10.000 woorden) en het minst bij BBB (0,6). <em>Gewoon</em> is van BBB (50 per 10.000), van Lid Keijzer en van de PVV. <em>Echt</em> is van PvdD en 50PLUS.</p>
+<h3>Woorden die een fractie bezit</h3>
+<table class="meta" id="bezitTabel"></table>
+<small>Gewogen log-odds met informatieve prior (Monroe, Colaresi &amp; Quinn, "Fightin' Words"). Namen van eigen leden en interruptie-ritueel zijn zichtbaar laten staan.</small>
+<div class="vr"><b>VR · Kamertaal, de Duolingo van Den Haag</b>Vijf woorden per dag: <em>ontraden · aanhouden · oordeel Kamer · dekking · tweeminutendebat</em>. Je hoort elk woord eerst in drie echte zinnen, kiest dan wat het betekent, en zegt het ten slotte zelf na op de katheder. De score komt uit de doe-het-na-meting (§9). Met streaks en een "fractie van de week". Het is educatief zonder schoolsheid: je leert de taal waarin over je besloten wordt.</div>
+
+<!-- 7 ------------------------------------------------------------------>
+<h2 id="stem">7 · De stem: tempo en melodie</h2>
+<div class="duo">
+<div>
+<h3>Spreektempo per fractie</h3>
+<div id="tempoBalk"></div>
+<small>Mediaan in woorden per seconde, over fragmenten van 20–120 s. Van alle Kamerleden met genoeg fragmenten is Pepijn van Houwelingen (FVD) het snelst met 3,9 w/s en Corrie van Brenk (50PLUS) het traagst met 2,3 w/s.</small>
+</div>
+<div>
+<h3>Melodie: grootste en kleinste toonbereik</h3>
+<div class="clips">
+  <div class="clip" data-z="4606fd16fc066c47"><div class="knop">▶</div><div><q>Of partijen die oproepen tot geweld tegen Palestijnse vluchtelingen, moet je ook niet mee in gesprek gaan.</q><div class="wie">Christine Teunissen (PvdD)</div><div class="extra">17 halve tonen bereik</div></div></div>
+  <div class="clip" data-z="a88fdd86dad74ce0"><div class="knop">▶</div><div><q>Advocaten, rechters, ministers, Kamerleden en de gewone hardwerkende Nederlanders, niemand wordt gespaard.</q><div class="wie">Nicole Moinat (Groep Markuszower)</div><div class="extra">15 halve tonen</div></div></div>
+  <div class="clip" data-z="01dcf8cbe5314a47"><div class="knop">▶</div><div><q>Het ene punt van orde wat ik wil maken, voorzitter, is dat geen sprake is van genocide.</q><div class="wie">Ranjith Clemminck (JA21)</div><div class="extra">3,7 halve tonen: vlak, beheerst</div></div></div>
+</div>
+</div></div>
+<p><b>Nulresultaat, en dat is ook een vondst.</b> Over 98 zinnen correleert het toonbereik niet met links of rechts (Spearman ρ = 0,04). Tempo correleert zwak (ρ = 0,21). Emotionele stem is geen ideologie. Het Amerikaanse <em>Pitch Perfect</em>-onderzoek vond wel iets anders: toonhoogte <em>ten opzichte van de eigen basislijn</em> voorspelt hoe betrokken iemand is. Dat is de maat die de Echokamer per spreker moet bijhouden.</p>
+<div class="vr"><b>VR · De stemvork</b>Elke zetel krijgt een toon, en elke fractie klinkt in haar eigen tempo. Laat de zaal tien seconden "spreken" als sonificatie: Volt ratelt en 50PLUS wacht. Ook geschikt als intro, zodat je de Kamer eerst hoort voordat je haar verstaat.</div>
+
+<!-- 8 ------------------------------------------------------------------>
+<h2 id="astra">8 · Een AI die luistert (GPT-6.3 Astra)</h2>
+<p>Astra krijgt de audio zelf, niet het transcript. Ik deed drie proeven, samen $0,09.</p>
+<h3>Proef 1: hoe zeg je "dank u wel, voorzitter"?</h3>
+<p>Elf Kamerleden, exact dezelfde vier woorden. Astra mocht alleen op de klank letten. Klik door, en lees de typering die Astra gaf:</p>
+<div class="clips" id="dankClips"></div>
+<p>Ter controle heb ik het algoritme ernaast gelegd. Astra's "haast" klopt met de werkelijke duur (ρ = −0,85, p &lt; 0,001). Maar "plechtigheid" correleert sterk met een <em>lage stem</em> (ρ = −0,79): de twee laagste stemmen, beide mannen, krijgen de hoogste plechtigheid. <b>Dat is een bias.</b> Wie Astra laat oordelen over gravitas, meet ook geslacht. In de VR mag Astra daarom beschrijven, maar niet rangschikken.</p>
+<h3>Proef 2: voorgelezen of vrij gesproken?</h3>
+<p>Astra moest uit 16 zinnen horen of iemand voorleest. Op 10 beoordeelde zinnen was Astra het 7 keer eens met mijn tekstregel ("begint met <em>ja/nou</em>, veel <em>hè/even</em> = vrij"). Twee van de drie "fouten" waren eigenlijk fouten van mijn regel: Astra hoorde een sprekerswissel en een zelfcorrectie die de tekst niet liet zien.</p>
+<div class="clips">
+  <div class="clip" data-z="4606fd16fc066c47"><div class="knop">▶</div><div><q>Vrouwenhaat, racisme en vluchtelingenhaat worden steeds zichtbaarder…</q><div class="wie">Christine Teunissen (PvdD)</div><div class="extra">Astra: voorgelezen 5/5 · "drieslag gevolgd door kernboodschap" · bezorgd</div></div></div>
+  <div class="clip" data-z="fb768db81e2413b3"><div class="knop">▶</div><div><q>Ja, volgens ik vind het vooral jammer dat hiermee… ik heb begrip, hè, voor kleine ondernemers…</q><div class="wie">Doğukan Ergin (DENK)</div><div class="extra">Astra: voorgelezen 1/5 · "zoekende formulering, meerdere herstarts" · begripvol</div></div></div>
+</div>
+<p>Astra noemt per zin ook de woorden met <em>stemnadruk</em>. Bij Teunissen zijn dat <em>vrouwenhaat · racisme · vluchtelingenhaat · kern · open samenleving</em>. Die nadruk zie je niet in een transcript, en ze is goud voor de VR: dit zijn de woorden die in de zaal moeten blijven hangen.</p>
+
+<!-- 9 ------------------------------------------------------------------>
+<h2 id="nadoen">9 · Doe het na: een score die werkt</h2>
+<p>Kun je meten of iemand een Kamerlid goed nadoet? Ik bouwde een klassiek algoritme: <em>dynamic time warping</em> over melodie (toonhoogte ten opzichte van de eigen stem), ritme (luidheid) en klank (MFCC). Eerst testte ik het op 2.500 paren Kamerclips. Twee mensen die dezelfde formule zeggen herkent het met een AUC van 0,90: klank 0,92, ritme 0,78, maar melodie maar 0,54. Daarna kwam de echte proef. Het voorbeeld:</p>
+<div class="clips"><div class="clip" data-src="na_ref"><div class="knop">▶</div><div><q>Onacceptabel.</q><div class="wie">Mariëtte Patijn (PRO): het voorbeeld</div></div></div></div>
+<table id="naTabel"><thead><tr><th></th><th>poging</th><th class="n">algoritme</th><th class="n">Astra</th><th>Astra's coachtip</th></tr></thead><tbody></tbody></table>
+<p><b>Conclusie.</b> Beide herkennen een goede nadoener (een verhoogde, vertraagde kopie scoort het hoogst) en straffen een verkeerd woord af. Maar ze verschillen precies waar het interessant wordt. Het algoritme hoort dat de robot een andere melodie zingt, terwijl Astra de robot 67 en 72 geeft. Astra hoort het woord en geeft een tip die een dictiecoach had kunnen geven. Het ontwerp volgt daaruit:</p>
+<ul>
+<li><b>Tijdens het spreken</b>: het algoritme, lokaal in de browser, in realtime. Je melodielijn verschijnt over die van het Kamerlid, zonder vertraging en gratis.</li>
+<li><b>Na afloop</b>: één Astra-aanroep (≈ $0,003 per poging) voor de woordcontrole en een coachende zin. Bij 1.000 pogingen is dat €3.</li>
+</ul>
+<div class="vr"><b>VR · Doe het na</b>Karaoke van de verontwaardiging. Je krijgt <em>onacceptabel · schandalig · ja of nee? · dank u wel, voorzitter</em> te horen van een echt Kamerlid en zegt het na op de katheder. Je melodielijn tekent zich in goud over de hunne. Het "rondje" is een toon-imitatie, maar het effect is inzicht: wie het zelf doet, hoort hoe <em>gemaakt</em> verontwaardiging is. Met een uitdaging: "Doe Wilders na, doe Klaver na, doe de voorzitter na."</div>
+
+<!-- 10 ----------------------------------------------------------------->
+<h2 id="trend">10 · Woorden door de tijd</h2>
+<p>Maandtotalen uit de zoekmachine van gehoord.de, gedeeld door het aantal keer dat in die maand <em>voorzitter</em> klinkt. Zo corrigeren we voor het reces (juli–augustus) en voor drukke maanden.</p>
+<div class="trend" id="trendFig"><small>laden…</small></div>
+<small>Index: treffers per 1.000 keer "voorzitter". Eén punt per maand, april–december 2026 (december loopt nog; augustus valt weg: reces, te weinig data).</small>
+
+<!-- 11 ----------------------------------------------------------------->
+<h2 id="concepten">11 · Zeven VR-ervaringen, elk op data gebouwd</h2>
+<p>Elke ervaring hieronder steunt op een bevinding uit deze studie, heeft een meetbare uitkomst, en eindigt bij iets dat de bezoeker zelf <em>doet</em>. Ik heb ze gerangschikt op hoe hard ze journalistiek "hout snijden".</p>
+<div class="concept"><h4>1 · Het uitstelloket</h4>Toezeggingen en tijdsbeloftes als post in datumvakjes; gloed als de datum voorbij is. Je kunt een envelop openen en de echte zin horen.<div class="grond">Grond: kabinet zegt 2,9× vaker "na de zomer"-achtige tijdsbeloftes, 4,4× vaker "niet op vooruitlopen". Volgende stap: toezeggingenregistratie TK koppelen. Hout: ★★★★★, het levert een controleerbare lijst op.</div></div>
+<div class="concept"><h4>2 · Het kruisverhoor (ja of nee?)</h4>Jij stelt de echte ja-of-nee-vraag, en het kabinet antwoordt met het echte antwoord. Jij oordeelt: beantwoord of ontweken. Het publiek wordt annotator.<div class="grond">Grond: 131 vraag-antwoordparen, waarvan 26 met letterlijk "ja of nee". De tekst slikt het eerste "nee" in, dus luisteren is nodig. Typologie: Bull &amp; Mayer (11 manieren om niet te antwoorden). Hout: ★★★★★, met publieksdata als bijproduct.</div></div>
+<div class="concept"><h4>3 · Jij bent de mensen thuis</h4>Een bank midden in de zaal. Wie "de mensen thuis" zegt, kijkt jou aan.<div class="grond">Grond: factor 7 tussen DENK/Markuszower/PVV en PRO/Volt; 535 treffers in gehoord. Hout: ★★★★, de vraag "namens wie spreekt men" wordt lichamelijk voelbaar.</div></div>
+<div class="concept"><h4>4 · De echo van een zin</h4>Eén frase reist door tijd en zetels, van verweer naar spot naar citaat.<div class="grond">Grond: "geen actieve herinnering" 3×, alle drie als citaat; Rutte zelf 3× "weet niet" in 32.000 woorden enquête. Hout: ★★★★, over hoe politieke mythes ontstaan.</div></div>
+<div class="concept"><h4>5 · Doe het na</h4>Melodie-karaoke op de katheder met een live goudlijn, en een coachtip van Astra achteraf.<div class="grond">Grond: DTW-AUC 0,90; Astra herkent het verkeerde woord (5/100) en geeft bruikbare tips. Kosten ±€0,003 per poging. Hout: ★★★, het sterkst als spel, met inzicht in "gemaakte" emotie.</div></div>
+<div class="concept"><h4>6 · Het formulekoor</h4>Jij begint een formule, de zaal maakt haar af, en de afmakers worden een koor.<div class="grond">Grond: "Is de minister het met mij eens dat" door 20+ sprekers, 23×; plus andere formules. Draait direct op de bestaande speech-engine. Hout: ★★★, artistiek het mooist.</div></div>
+<div class="concept"><h4>7 · Kamertaal (dagelijkse les)</h4>Vijf Kamerwoorden per dag, in echte zinnen, met uitspraakscore en streaks.<div class="grond">Grond: keyness-lijst (motie 754×, interruptie 2.833×, ontraden, aanhouden…). Hout: ★★, maar het beste instapmodel en herhaalbezoek-motor.</div></div>
+
+<!-- 12 ----------------------------------------------------------------->
+<h2 id="vragen">12 · 120 onderzoeksvragen</h2>
+<p class="meta">● toetsbaar met wat er nu ligt · ◐ met audio/Astra (paar euro) · ○ vraagt nieuwe data of handwerk</p>
+<div class="vragen" id="vragen"></div>
+
+<!-- 13 ----------------------------------------------------------------->
+<h2 id="nietwerkte">13 · Wat niet werkte (en wat dat leert)</h2>
+<ul>
+<li><b>consensus.app</b> blokkeerde onze verzoeken (403). De literatuur hieronder komt uit eigen kennis en moet je zelf nalezen. Een academische tool is hier geen bron.</li>
+<li><b>Het archief begint in april 2026.</b> Langjarige trends (bv. "polarisatie" sinds 2010) kunnen niet uit gehoord.de komen. Daarvoor zijn de Handelingen via officielebekendmakingen.nl nodig.</li>
+<li><b>Het tekst-transcript slikt korte beginwoorden in</b> ("Neen, voorzitter"). Alles wat over ja/nee en interrupties gaat, moet op audio. Zie §1.</li>
+<li><b>Enquêtes</b>: in het corpus staat alleen het verhoor van Rutte. "Het geheugen van getuigen" is nu dus geen vergelijking maar één casus.</li>
+<li><b>"Nepparlement"</b> komt 0 keer voor, en "ChatGPT" maar één keer. De verwachte Haagse modewoorden zijn er niet; <em>kunstmatige intelligentie</em> wel (99×).</li>
+<li><b>Een "AI-taal"-detector</b> (cruciaal, essentieel, robuust, toekomstbestendig) gaf een ranglijst met D66 en 50PLUS bovenaan en DENK onderaan. Dat meet vooral voorgelezen beleidsproza, geen AI. Niet publiceren zonder audio-check op voorlezen.</li>
+<li><b>Toonhoogte ≠ ideologie</b> (ρ = 0,04). Prosodie moet per spreker tegen de eigen basislijn.</li>
+<li><b>Astra als rechter</b> voor plechtigheid of gezag kan niet: het oordeel valt samen met een lage (mannelijke) stem.</li>
+<li><b>Gender</b>: het aandeel vrouwen in "interruptie van mevrouw / de heer" is 45%, in "het woord is aan mevrouw" 44%. Zonder zetelverdeling naar geslacht is dat nog geen bevinding, maar wel een vraag (zie ○ hieronder).</li>
+</ul>
+
+<!-- 14 ----------------------------------------------------------------->
+<h2 id="lezen">14 · Om verder te lezen</h2>
+<p class="meta">Uit mijn eigen kennis, niet via een zoekmachine gecontroleerd. Graag zelf nalezen.</p>
+<ul class="meta" style="font-size:.85rem">
+<li>Dietrich, Hayes &amp; O'Brien (2019). <em>Pitch Perfect: Vocal Pitch and the Emotional Intensity of Congressional Speech.</em> American Political Science Review. Toonhoogte t.o.v. eigen basislijn voorspelt betrokkenheid.</li>
+<li>Dietrich, Enos &amp; Sen (2019). <em>Emotional Arousal Predicts Voting on the U.S. Supreme Court.</em> Political Analysis.</li>
+<li>Monroe, Colaresi &amp; Quinn (2008). <em>Fightin' Words.</em> Political Analysis. De woorden-die-een-fractie-bezit-methode.</li>
+<li>Bull &amp; Mayer (1993). <em>How not to answer questions in political interviews.</em> Political Psychology. Typologie van ontwijken.</li>
+<li>Rasiah (2010). <em>A framework for the systematic analysis of evasion in parliamentary discourse.</em> Journal of Pragmatics.</li>
+<li>Bavelas, Black, Chovil &amp; Mullett (1990). <em>Equivocal Communication.</em></li>
+<li>Rooduijn &amp; Pauwels (2011). <em>Measuring Populism.</em> West European Politics. Nederlandse casuïstiek.</li>
+<li>Otjes &amp; Louwerse (2015). <em>Populists in Parliament.</em> Political Studies. Links- en rechtspopulisme in de Tweede Kamer.</li>
+<li>Ilie (2010, red.). <em>European Parliaments under Scrutiny.</em> Over parlementaire discourse en aanspreekvormen.</li>
+<li>Hargrave &amp; Blumenau (2022). <em>No Longer Conforming to Stereotypes? Gender, Political Style and Parliamentary Debate in the UK.</em> British Journal of Political Science.</li>
+<li>Dunning (1993). <em>Accurate methods for the statistics of surprise and coincidence.</em> De log-likelihood-toets van §6.</li>
+</ul>
+<p class="meta" style="margin-top:3em">Data: gehoord.de (transcripten en zoekindex), Debat Direct (audio), stemmy-podcastarchief (ijkcorpus). Analyse: pandas, Praat/parselmouth, eigen DTW, GPT-6.3 Astra. Alle clips zijn automatisch geknipt; transcripttekst door een spraakherkenner, dus kleine fouten zijn mogelijk.</p>
+</main>
+<div class="tip" id="tip"></div>
+<script>
+const CLIP = n => `/kamer/studie/clip/${n}`;
+let speler = new Audio(), koorSpelers = [];
+function stil(){ speler.pause(); koorSpelers.forEach(a=>a.pause()); koorSpelers=[]; document.querySelectorAll('.clip.speelt').forEach(c=>{c.classList.remove('speelt');c.querySelector('.knop').textContent='▶'}); }
+function speel(el){
+  const was = el.classList.contains('speelt'); stil(); if (was) return;
+  speler = new Audio(el.dataset.src ? CLIP(el.dataset.src) : el.dataset.z ? `/kamer/clip/z${el.dataset.z}` : `/kamer/clip/${el.dataset.id}`);
+  el.classList.add('speelt'); el.querySelector('.knop').textContent='■';
+  speler.onended = () => { el.classList.remove('speelt'); el.querySelector('.knop').textContent='▶'; };
+  speler.play();
+}
+function koor(namen){ stil(); namen.forEach((n,i)=>{ const a=new Audio(CLIP(n)); a.volume=.7; koorSpelers.push(a); setTimeout(()=>a.play(), i*350); }); }
+document.addEventListener('click', e => { const c = e.target.closest('.clip'); if (c) speel(c); });
+const tip = document.getElementById('tip');
+document.addEventListener('mousemove', e => { const t = e.target.closest('[data-tip]'); if (!t) { tip.style.display='none'; return; } tip.textContent=t.dataset.tip; tip.style.display='block'; tip.style.left=(e.clientX+12)+'px'; tip.style.top=(e.clientY+12)+'px'; });
+
+// §2
+const UITSTEL = [["ik kom erop terug",.12,.02],["niet op vooruitlopen",.31,.07],["tijdsbelofte",2.67,.91],["in samenhang",.27,.13],["zorgvuldig",1.82,.92],["in de brief",2.05,1.06],["kan niet toezeggen",.06,.03],["goede/terechte vraag",.43,.36],["toezegging",2.00,2.06]];
+document.querySelector('#uitstelTabel tbody').innerHTML = UITSTEL.map(([f,k,m])=>{const r=k/m; return `<tr><td>${f}</td><td class="n">${k.toFixed(2)}</td><td class="n">${m.toFixed(2)}</td><td><span class="balk" style="width:${Math.min(r,6)/6*200}px" data-tip="${r.toFixed(1)}× zo vaak"></span> ${r.toFixed(1)}×</td></tr>`}).join('');
+
+function balken(id, data, fmt){
+  const max = Math.max(...data.map(d=>d[1]));
+  document.getElementById(id).innerHTML = data.map(([n,v])=>`<div class="rij" data-tip="${n}: ${fmt(v)}"><span>${n}</span><span><span class="balk" style="width:${v/max*100}%"></span></span><span class="w">${fmt(v)}</span></div>`).join('');
+}
+// §4
+balken('volkBalk', [["DENK",14.72],["Groep Markuszower",13.94],["PVV",12.69],["FVD",10.53],["Lid Keijzer",7.18],["PvdD",6.77],["SGP",6.09],["BBB",4.75],["JA21",4.28],["D66",4.08],["CU",3.92],["50PLUS",3.46],["SP",3.08],["CDA",3.00],["VVD",2.86],["GL-PvdA",2.86],["Volt",1.91],["PRO",1.90]], v=>v.toFixed(1));
+// §7
+balken('tempoBalk', [["Volt",3.40],["FVD",3.31],["SGP",3.19],["GL-PvdA",3.15],["VVD",3.13],["JA21",3.09],["CDA",3.07],["D66",3.05],["SP",3.03],["PVV",3.00],["PRO",3.00],["CU",3.00],["kabinet",2.98],["Groep Markuszower",2.90],["PvdD",2.88],["DENK",2.72],["BBB",2.68],["50PLUS",2.54],["Lid Keijzer",2.52]].map(([n,v])=>[n,v]), v=>v.toFixed(2));
+document.querySelectorAll('#tempoBalk .balk').forEach(b=>{ const v=parseFloat(b.closest('.rij').querySelector('.w').textContent); b.style.width=((v-2.2)/(3.45-2.2)*100)+'%'; });
+
+// §6
+document.getElementById('kamerWoorden').innerHTML = "vergaderd · interruptie · voorzitter · belastingplan · toezegging · coalitieakkoord · overwegende · ontraden · motie · constaterende · afrondend · amendementen · rekenkamer · bewindspersonen · commissiedebat · verzoekt · convenant · verworpen · omwonenden · beantwoording · beraadslaging · statushouders · actieplan · hervormingen · voorjaarsnota · schorsen · heropen · spreektijd · netcongestie · minderheidskabinet · taakstelling · bekostiging · tweeminutendebat · kamerbrief".split(' · ').map(w=>`<span>${w}</span>`).join('· ');
+document.getElementById('huisWoorden').innerHTML = "je · jij · soort · ja · ik · jou · toen · beetje · jouw · hebt · hij · zo · ding · leuk · weet · eigenlijk · dingen · gewoon · oh · nee · oké · dacht · allemaal · bent · man · boek · zeg · grappig · dus · iemand · vond · bedoel · denk".split(' · ').map(w=>`<span>${w}</span>`).join('· ');
+const BEZIT = {"PVV":"asielzoekers, gewoon, dieren, linkse, grenzen, niets, hamas, wolf, boodschappen, islam, nederlanders, asielstop","GL-PvdA":"zekerheid, kraamzorg, extreem, sociale, abonnement, uitzendkrachten, contract, gewone, praten, echt","VVD":"namens, motie, termijn, amendement, verworpen, aangenomen, nummer (het stemmingenritueel)","D66":"juist, inderdaad, natuurlijk, studenten, stappen, europese, europa, schone, kansen","CDA":"elkaar, verenigingen, benieuwd, samenleving, blokje, aanpak, maatschappelijke","PRO":"heel, eigenlijk, bijles, best, gewone, miljard, dakloos, echt, bezuiniging, geld","JA21":"agent, industrie, speelveld, lastenverlichting, netwerkkosten, instroom, belgië, gemeenschap","BBB":"boeren, gewoon, boer, regio, voedsel, inwoners, platteland, friesland, hectare, dorpen","SP":"zorg, mensen, huishoudelijke, wapens, betalen, bezuinigingen, huurders, trump, winsten, genocide","FVD":"immigratie, jeugdbescherming, democratie, aivd, gedwongen, nederlanders, massale, citaat","CU":"collega, dekking, fosfaatrechten, ammoniak, generieke, gebiedsgerichte, norm, novelle","SGP":"draagmoederschap, democratische, opvattingen, bewindslieden, joodse, prostitutie, uitdrukkelijk, enzovoorts, kindjes","DENK":"israël, genocide, discriminatie, palestijnen, nederlanders, misdaden, gaza, moslims","PvdD":"dieren, gezondheid, veehouderij, klimaat, natuur, omwonenden, fossiele, pfas, dierenwelzijn, hitte","Volt":"verenigde staten, europa, president, dadelijk, desinformatie, rekenkracht, technologie, asml","50PLUS":"ouderen, zorgfraude, politiemensen, pensioenfondsen, pensioen, georganiseerde misdaad, kortom","Groep Markuszower":"nederland, onze, kind, paspoort, land, grutto, niemand, allemaal, asielstop, voedingscentrum","Lid Keijzer":"trouwens, uiteindelijk, hoeveelheid, langzamerhand, inmiddels, veto, gewoon, ouderen, systeem"};
+document.getElementById('bezitTabel').innerHTML = Object.entries(BEZIT).map(([p,w])=>`<tr><td style="white-space:nowrap;color:var(--tekst)">${p}</td><td>${w}</td></tr>`).join('');
+
+// §8
+const DANK = [["875d67aed565a76c","Marijke Synhaeve (D66)","Vrolijk en vlot, met een lichte glimlach"],["929e880edf7c7017","Jantine Zwinkels (CDA)","Rustig en verzorgd, keurig volgens protocol"],["ab298adafa59a6b1","Diederik van Dijk (SGP)","Diep en gedragen, met statige nadruk"],["614f5130d79f4df5","Lisa Westerveld (PRO)","Helder en vriendelijk, iedere lettergreep krijgt ruimte"],["4138175dc57c9ef9","Sarah Dobbe (SP)","Soepel en zakelijk, zonder veel franje"],["f8b0dc968f9c1c1e","Mirjam Sterk (minister)","Lichtvoetig en opgewekt, meteen door naar verder"],["bde069848320831a","Mirjam Sterk (minister)","Een snelle, bijna huppelende beleefdheidsformule"],["674977e941da2d85","Eveline Tijmstra (CDA)","Nuchter en ritmisch, met een kleine aarzeling"],["4ef0b6cfacca6f16","Mona Keijzer","Koel en beheerst, met een stevige afronding"],["d30b4e472201a871","Tamara ten Hove (Groep Markuszower)","Kort en doelgericht, in één adem"],["9cf39766e3870b1d","Caroline van der Plas (BBB)","Energiek en open, met een krachtige aanzet"]];
+document.getElementById('dankClips').innerHTML = DANK.map(([id,w,t])=>`<div class="clip" data-id="${id}"><div class="knop">▶</div><div><q>Dank u wel, voorzitter.</q><div class="wie">${w}</div><div class="extra">Astra: “${t}”</div></div></div>`).join('');
+
+// §9
+const NA = [["na_a_nadoener_hoger","nadoener: zelfde zin, hogere stem, trager",58,87,"Zet iets steviger in en laat de laatste lettergreep beslister dalen."],["na_b_kamerlid4","Diederik Boomsma (JA21)",39,71,"Rek ‘ta’ minder lang en laat de toon aan het einde duidelijker zakken."],["na_b_kamerlid3","Stephan van Baarle (DENK)",38,84,"Laat de nadruk iets meer op ‘ta’ landen en rond het woord korter af."],["na_c_robot","computerstem, vlak",34,67,"Doorbreek de vlakke voordracht met een krachtigere inzet en een besliste toonval."],["na_d_robot_vraag","computerstem, als vraag",33,72,"Geef de eerste lettergreep meer gewicht en spreek het slot met meer overtuiging uit."],["na_b_kamerlid2","ander Kamerlid",27,77,"Maak de toonbeweging uitgesprokener en leg meer verontwaardiging in de nadruk."],["na_e_ander_woord","verkeerd woord: “maatwerk”",19,5,"Zeg ‘onacceptabel’ in plaats van ‘maatwerk’ en volg het vijflettergrepige ritme."],["na_b_kamerlid1","Esther Ouwehand (PvdD)",16,87,"Neem iets meer tijd voor de eerste lettergreep en spreek het midden iets lichter uit."]];
+document.querySelector('#naTabel tbody').innerHTML = NA.map(([f,n,a,s,t])=>`<tr><td><span class="clip" data-src="${f}" style="padding:2px;border:0;background:none"><span class="knop" style="width:28px;height:28px;flex-basis:28px">▶</span></span></td><td>${n}</td><td class="n">${a}</td><td class="n">${s}</td><td style="color:var(--zacht)">${t}</td></tr>`).join('');
+
+// §10
+fetch('/kamer/studie/trend.json').then(r=>r.json()).then(T=>{
+  const basis = T['voorzitter'], toon = ["genocide","polarisatie","mensen thuis","asielstop","schandalig","kunstmatige intelligentie","dat klopt niet","excuses","democratie","rechtsstaat","stikstof","bestaanszekerheid","wooncrisis","gewone nederlander","u liegt","het is wat het is"].filter(t=>T[t]);
+  const maanden = Object.keys(basis), lab = ["apr","mei","jun","jul","aug","sep","okt","nov","dec"];
+  document.getElementById('trendFig').innerHTML = toon.map(t=>{
+    const v = maanden.map(m => basis[m] > 1000 && T[t][m] != null ? T[t][m] / basis[m] * 1000 : null);
+    const max = Math.max(...v.filter(x=>x!=null), .001), W=240, H=70;
+    const x = i => 4 + i*(W-8)/(maanden.length-1), y = x2 => H-4 - x2/max*(H-14);
+    let d='', pen=false; v.forEach((a,i)=>{ if(a==null){pen=false;return} d += (pen?'L':'M')+x(i).toFixed(1)+' '+y(a).toFixed(1); pen=true; });
+    const tot = maanden.reduce((s,m)=>s+(T[t][m]||0),0);
+    return `<figure><figcaption>${t} <span class="meta">· ${tot}× totaal</span></figcaption><svg viewBox="0 0 ${W} ${H+14}"><line x1="0" x2="${W}" y1="${H-4}" y2="${H-4}" stroke="#2c2924"/><path d="${d}" fill="none" stroke="#e8c87a" stroke-width="2" stroke-linejoin="round"/>${v.map((a,i)=>a==null?'':`<circle cx="${x(i)}" cy="${y(a)}" r="9" fill="transparent" data-tip="${lab[i]}: ${T[t][maanden[i]]}× (${a.toFixed(1)} per 1000 × voorzitter)"/><circle cx="${x(i)}" cy="${y(a)}" r="2.5" fill="#e8c87a" pointer-events="none"/>`).join('')}${[0,3,5,8].map(i=>`<text x="${x(i)}" y="${H+12}" fill="#a59d8f" font-size="9" text-anchor="middle" font-family="system-ui">${lab[i]}</text>`).join('')}</svg></figure>`;
+  }).join('');
+}).catch(()=>{ document.getElementById('trendFig').innerHTML='<small>trenddata nog niet beschikbaar</small>'; });
+
+// §12
+const V = {
+"Ontwijken en antwoorden": ["● Hoe vaak begint een antwoord op een ja/nee-vraag met ja of nee, gemeten op audio?","● Welke ministers verwijzen het vaakst naar 'de brief'?","● Hoe lang duurt het gemiddeld tot het eerste inhoudelijke woord van een antwoord?","◐ Kun je ontwijken horen? Klinkt een ontwijkend antwoord anders (tempo, pauzes) dan een direct antwoord?","● Welke van de 11 ontwijkvormen van Bull & Mayer komt het meest voor in het Nederlandse kabinet?","● Neemt ontwijken toe naarmate een debat langer duurt?","● Ontwijken minderheidskabinetten meer dan meerderheidskabinetten?","○ Worden toezeggingen met een tijdsbelofte vaker nagekomen dan zonder?","● Welke Kamerleden stellen de meeste vervolgvragen ('u geeft geen antwoord')?","● Hoe vaak zegt een minister 'goede vraag' en wat volgt erop?","◐ Herkent Astra een ontwijkend antwoord net zo goed als een menselijk panel?","● Wat is het verschil in ontwijken tussen ministers en staatssecretarissen?"],
+"Retoriek en formules": ["● Welke formules gaan over fractiegrenzen heen, en welke blijven binnen één fractie?","● Hoe vaak is een vraag suggestief ('is de minister het met mij eens dat')?","● Welke drieslagen ('A, B en C') worden het meest gebruikt, en door wie?","◐ Leest een spreker een drieslag anders voor dan losse woorden?","● Welke metaforen domineren (oorlog, huis, weer, sport)?","● Hoe vaak citeert men elkaar letterlijk, en met welke intentie (spot, steun)?","● Wie gebruikt de meeste retorische vragen per minuut?","● Welke openingszinnen zijn het meest voorspelbaar per fractie?","● Is 'gewoon' een populistisch markeerwoord?","◐ Welke woorden krijgen stemnadruk, en zijn dat dezelfde als de kernwoorden in de tekst?","● Hoe vaak eindigt een betoog met een motie-aankondiging?","● Welke Kamerleden hebben het rijkste vocabulaire (type/token-ratio)?"],
+"Stem en prosodie": ["◐ Stijgt de toonhoogte ten opzichte van de eigen basislijn bij onderwerpen die een Kamerlid belangrijk vindt (Pitch Perfect-replicatie)?","◐ Spreken ministers trager tijdens een crisisdebat?","◐ Welke Kamerleden lezen het meest voor, en neemt voorlezen af naarmate de periode vordert?","◐ Hoe klinkt verontwaardiging: luider, hoger of trager?","◐ Is er een 'Kamerstem', een prosodie die nieuwe leden in hun eerste maanden overnemen?","◐ Spreken vrouwen in de Kamer lager dan daarbuiten (stemverlaging bij macht)?","● Hoe lang zijn pauzes vóór een kernwoord?","◐ Kun je aan de stem horen of iemand in de oppositie of coalitie zit?","◐ Hoeveel 'eh' per minuut, per spreker en per onderwerp?","◐ Wordt er sneller gesproken als de spreektijd bijna op is?","◐ Hoe verschilt de prosodie van de voorzitter bij het afkappen van een spreker?","◐ Verandert het tempo van een spreker na een interruptie?"],
+"Het volk, wij en zij": ["● Wie beroept zich op 'de mensen thuis', en in welke debatten?","● Hoe verhoudt 'wij' zich tot 'zij' per fractie?","● Wie noemt 'Den Haag' als iets waar hij of zij zelf niet bij hoort?","● Welke groepen worden het vaakst genoemd (boeren, ouderen, asielzoekers, studenten)?","● Wordt 'de burger' door het kabinet anders gebruikt dan door de Kamer?","● Welke fracties gebruiken het meest 'onze' (onze mensen, ons land)?","● Is het volk-beroep van DENK anders van inhoud dan dat van de PVV?","● Neemt het beroep op het volk toe vlak voor verkiezingen?","● Hoe vaak wordt 'de elite' of 'het kartel' genoemd, en door wie?","○ Correleert het volk-beroep met peilingen?","● Wie spreekt mensen thuis direct aan ('u thuis')?","● Wordt 'hardwerkend' rechts gebruikt en 'kwetsbaar' links?"],
+"Macht, gender en het woord": ["● Hoe vaak krijgen vrouwen het woord, gecorrigeerd voor hun zeteltal?","● Worden vrouwen vaker geïnterrumpeerd?","● Hoe lang mogen sprekers doorgaan voordat de voorzitter ingrijpt?","◐ Klinkt de voorzitter strenger tegen bepaalde fracties?","● Wie interrumpeert wie: het netwerk van interrupties","● Krijgen nieuwe Kamerleden minder interrupties?","● Wie wordt met 'mevrouw/meneer' en wie met de achternaam aangesproken?","● Hoe vaak tutoyeert men, en tegen wie?","◐ Beoordeelt Astra mannen plechtiger dan vrouwen? (bias-audit)","● Wie krijgt het laatste woord in een debat?","● Wie gebruikt 'ik' en wie 'wij' (fractiediscipline)?","○ Spreken eenmansfracties anders dan grote fracties?"],
+"Tijd, beloftes en geheugen": ["● Hoeveel tijdsbeloftes per debat, per ministerie?","○ Welk deel van de tijdsbeloftes is op tijd nagekomen (toezeggingenregistratie)?","● Wanneer zegt een getuige 'weet ik niet meer'? Bij welke vragen?","● Welke frases reizen van verhoor naar plenaire zaal?","● Hoe vaak wordt naar een eerder debat verwezen ('zoals ik in mei al zei')?","● Welke beloftes worden steeds opnieuw gedaan?","● Hoe vaak klinkt 'na de zomer' vóór de zomer, en erna?","● Wordt 'nader onderzoek' gebruikt als uitstel?","○ Hoe lang duurt het van motie tot uitvoering?","● Wat herinnert de Kamer zich collectief (toeslagen, Groningen, corona)?","● Hoe vaak wordt 'Groningen' genoemd, en hoe verandert de toon?","● Welke woorden verdwijnen na een kabinetswissel?"],
+"Echo en taalverandering": ["● Welke nieuwe woorden ontstaan in 2026 (neologismen)?","● Hoe snel neemt de Kamer een woord uit de media over?","● Welke woorden gaan van één fractie naar alle fracties (besmetting)?","● Wie gebruikt een frame eerst, en wie neemt het over?","● Wordt 'genocide' in de loop van de tijd breder gebruikt?","● Komen Engelse woorden (impact, framing, level playing field) meer bij bepaalde fracties voor?","◐ Klinkt een overgenomen frase anders dan het origineel (ironie hoorbaar)?","● Welke frases worden alleen ironisch geciteerd?","○ Echoën talkshows Kamerfrases (gehoord.de media-zoek)?","● Hoe verschilt de Eerste Kamer van de Tweede in woordkeus?","● Neemt het aantal 'AI'-zinnen toe?","● Wordt de Kamer formeler of informeler?"],
+"Kabinet tegen Kamer": ["● Hoe verschilt woordkeus van coalitie- en oppositieleden?","● Spreekt de premier anders dan vakministers?","● Wie zegt het vaakst 'zorgvuldig'?","● Hoe vaak verwijst het kabinet naar 'Brussel'?","● Wie dankt wie (dankwoorden-netwerk)?","● Welke ministers gebruiken het meeste vakjargon?","● Zeggen ministers vaker 'ik' of 'het kabinet'?","◐ Hoe klinkt een minister die een motie ontraadt?","● Hoe vaak wordt 'oordeel Kamer' gegeven en bij welke fracties?","● Spreekt een minister anders tegen coalitiepartners?","○ Correleert ontraden met verwerpen?","● Hoe vaak geeft een minister fouten toe ('excuses', 'daar hebben we steken laten vallen')?"],
+"Emotie en conflict": ["● Wie gebruikt de woorden 'schandalig', 'walgelijk', 'onacceptabel', en tegen wie?","◐ Klinkt 'schandalig' altijd boos, of soms routineus?","● Hoe vaak valt het woord 'liegen', en wat doet de voorzitter dan?","● Welke debatten hebben de meeste ordemomenten?","● Neemt de toon toe in heftigheid in de loop van een dag?","◐ Hoe snel na een emotionele uitspraak volgt een interruptie?","● Welke onderwerpen leiden tot de meeste 'ik schaam me'?","● Wie verontschuldigt zich voor de eigen toon?","◐ Is er gelach in de zaal, en waarom (audio-event-detectie)?","● Welke persoonlijke aanvallen worden het meest gemaakt?","● Hoe vaak wordt 'polarisatie' genoemd door wie polariseert?","○ Lokt emotionele taal meer media-aandacht uit?"],
+"VR en ervaring zelf": ["◐ Voelen bezoekers ontwijken sterker als ze zelf de vraag stellen?","◐ Verandert het oordeel over een politicus na het nadoen van zijn stem?","○ Onthouden bezoekers Kamertaal beter in VR dan via een app?","◐ Hoe oordelen bezoekers over 'ja/nee/ontweken', en verschilt dat per eigen voorkeur?","○ Wekt de 'mensen thuis'-bank meer wantrouwen of meer gezien worden?","◐ Wordt een frase anders gehoord als je haar door de zaal ziet reizen?","○ Leidt de ervaring tot meer politiek vertrouwen of minder?","◐ Welke stemmen lijken het meest op die van bezoekers (stem-spiegel)?","○ Kun je een bezoeker in 5 minuten zien wennen aan de Kamertaal?","○ Willen bezoekers een eigen motie indienen na afloop?","◐ Herkennen bezoekers voorgelezen van vrij gesproken?","○ Wat doet het als jouw eigen stem terugklinkt als echo in de zaal?"]
+};
+document.getElementById('vragen').innerHTML = Object.entries(V).map(([k,l])=>`<h4>${k}</h4><ol>${l.map(q=>`<li>${q}</li>`).join('')}</ol>`).join('');
+</script>
+</body>
+</html>

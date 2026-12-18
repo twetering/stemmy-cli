@@ -3,80 +3,126 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#050506">
-<title>Echokamer</title>
+<meta name="theme-color" content="#040509">
+<title>De Tweede Echokamer</title>
+<link rel="preload" href="/kamer/vr/lib/geist.ttf" as="font" type="font/ttf" crossorigin>
 <style>
-  :root { --ink:#efe8dc; --dim:#8d867a; --faint:#3a362f; --bg:#050506; --groen:#7fe3c4; --goud:#e8c87a;
-    --serif:"Iowan Old Style","Didot",Georgia,"Noto Serif",serif; --sans:ui-sans-serif,system-ui,-apple-system,"Helvetica Neue",sans-serif; }
+  @font-face { font-family:"Geist"; src:url(/kamer/vr/lib/geist.ttf) format("truetype"); font-weight:100 900; font-display:swap; }
+  :root { --ink:#e9e6df; --dim:#7d7a74; --faint:#22252c; --bg:#040509; --goud:#e8c87a; --sans:"Geist",system-ui,"Helvetica Neue",sans-serif; }
   * { box-sizing:border-box; }
-  html,body { margin:0; background:var(--bg); color:var(--ink); font-family:var(--sans); }
+  html,body { margin:0; background:var(--bg); color:var(--ink); font-family:var(--sans); font-weight:300; -webkit-font-smoothing:antialiased; }
   canvas#zaal { position:fixed; inset:0; width:100vw; height:100vh; display:block; }
   #lobby { position:relative; z-index:2; min-height:100vh; display:flex; flex-direction:column; align-items:center; justify-content:center;
-    padding:5vh 3vw 3vh; background:var(--bg); }
+    padding:4vh 4vw 3vh; background:var(--bg); overflow:hidden; }
   #lobby[hidden] { display:none; }
-  header { text-align:center; margin-bottom:4.5vh; }
-  h1 { font-family:var(--serif); font-weight:400; letter-spacing:.62em; margin:0 0 .5em .62em; font-size:clamp(22px,2.6vw,34px); }
-  .motto { font-family:var(--serif); font-style:italic; color:var(--dim); margin:0; font-size:clamp(15px,1.4vw,19px); }
-  #modi { display:grid; grid-template-columns:repeat(3, 1fr); gap:clamp(10px,1.4vw,22px); width:min(1500px,100%); }
-  @media (max-width:760px) { #modi { grid-template-columns:1fr; } }
-  .modus { position:relative; display:block; aspect-ratio:4/3; border:1px solid #1c1b19; border-radius:14px; overflow:hidden; cursor:pointer;
-    background:#0b0b0d center/cover no-repeat; color:inherit; font:inherit; padding:0; text-align:left; transition:border-color .25s; }
+  /* bokeh: een paar wazige lichten, ver weg, die heel langzaam drijven */
+  #lobby::before { content:""; position:absolute; inset:-20%; z-index:-1; pointer-events:none; filter:blur(38px); opacity:.55;
+    background:
+      radial-gradient(circle at 18% 28%, rgba(70,96,160,.45) 0 6%, transparent 7%),
+      radial-gradient(circle at 78% 18%, rgba(120,140,200,.30) 0 4%, transparent 5%),
+      radial-gradient(circle at 64% 72%, rgba(200,170,110,.20) 0 5%, transparent 6%),
+      radial-gradient(circle at 30% 80%, rgba(60,80,140,.35) 0 8%, transparent 9%),
+      radial-gradient(circle at 90% 60%, rgba(90,110,170,.25) 0 3%, transparent 4%),
+      radial-gradient(ellipse at 50% 40%, rgba(30,40,70,.6), transparent 60%);
+    animation:drijf 60s ease-in-out infinite alternate; }
+  @keyframes drijf { to { transform:translate(3%, -2%) scale(1.06); } }
+  #kop { width:min(1100px,92vw); height:clamp(90px,15vw,190px); display:block; margin:0 0 3.5vh; }
+  h1 { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
+  #modi { display:grid; grid-template-columns:repeat(3, 1fr); gap:clamp(8px,1.1vw,16px); width:min(1280px,100%); }
+  body:not(.lab) #modi { grid-template-columns:repeat(4, 1fr); width:min(1280px,100%); }
+  @media (max-width:900px) { body:not(.lab) #modi { grid-template-columns:1fr 1fr; } }
+  #voor { margin:0 0 -.6vh; font-size:clamp(11px,1vw,14px); letter-spacing:.9em; text-transform:uppercase; color:var(--dim); font-weight:200; padding-left:.9em; }
+  #stelling { max-width:40em; margin:-1.2vh 0 3.6vh; text-align:center; color:#9d998f; font-size:clamp(13px,1.05vw,15px); line-height:1.75; font-weight:300; }
+  .alleenlab { display:none; } body.lab .alleenlab { display:inline; } body.lab p.alleenlab { display:block; } body.lab .nietlab { display:none; }
+  #hoor.speelt { color:var(--goud); border-color:rgba(232,200,122,.45); }
+  #labnaam { display:none; margin:-2.2vh 0 2.6vh; font-size:11px; letter-spacing:.5em; text-transform:uppercase; color:var(--goud); opacity:.7; }
+  body.lab #labnaam { display:block; }
+  @media (max-width:760px) { #modi { grid-template-columns:1fr 1fr; } }
+  .modus { position:relative; display:block; aspect-ratio:16/10; border:0; border-radius:6px; overflow:hidden; cursor:pointer;
+    background:#07080c center/cover no-repeat; color:inherit; font:inherit; padding:0; text-align:left; }
   .modus::before { content:""; position:absolute; inset:0; background:inherit; background-size:cover; background-position:center;
-    filter:brightness(1.15) contrast(1.1); transition:filter .35s, transform .6s; }
-  .modus::after { content:""; position:absolute; inset:0; background:linear-gradient(to top, rgba(5,5,6,.92) 0%, rgba(5,5,6,.25) 42%, rgba(5,5,6,0) 70%); }
-  .modus:hover, .modus:focus-visible { border-color:rgba(239,232,220,.45); outline:none; }
-  .modus:hover::before, .modus:focus-visible::before { filter:brightness(1.45) contrast(1.1); transform:scale(1.025); }
-  .modus span { position:absolute; z-index:1; left:clamp(16px,1.8vw,28px); right:16px; }
-  .modus .nr { top:16px; font-size:11px; letter-spacing:.3em; color:var(--dim); }
-  .modus .titel { bottom:calc(clamp(16px,1.8vw,26px) + 24px); line-height:1.1; font-family:var(--serif); font-size:clamp(28px,3vw,46px); letter-spacing:.02em; }
-  .modus .regel { bottom:clamp(16px,1.8vw,26px); font-family:var(--serif); font-style:italic; color:#bdb5a8; font-size:clamp(14px,1.15vw,17px); }
-  #onder { margin-top:3.4vh; display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:10px 22px; color:var(--dim); font-size:13px; letter-spacing:.06em; }
-  #mic { font:inherit; color:var(--ink); background:none; cursor:pointer; border:1px solid var(--faint); border-radius:999px; padding:9px 18px; }
-  #mic:hover { border-color:var(--groen); } #mic.aan { border-color:rgba(127,227,196,.5); color:var(--groen); }
-  #stand b { color:var(--ink); font-weight:500; }
-  details { color:var(--dim); font-size:13px; }
-  summary { cursor:pointer; list-style:none; } summary::-webkit-details-marker { display:none; }
-  summary:hover { color:var(--ink); }
-  details[open] { flex-basis:100%; text-align:center; }
-  details p { max-width:52em; margin:12px auto 0; line-height:1.7; color:#6f695f; }
-  details a { color:var(--dim); }
+    filter:brightness(.8) saturate(.75); transition:filter .6s, transform 1.2s cubic-bezier(.2,.7,.2,1); }
+  .modus::after { content:""; position:absolute; inset:0; box-shadow:inset 0 0 0 1px rgba(233,238,252,.06);
+    background:linear-gradient(to top, rgba(4,5,9,.85) 0%, rgba(4,5,9,.1) 45%, rgba(4,5,9,0) 70%); transition:box-shadow .4s; border-radius:6px; }
+  .modus:hover::before, .modus:focus-visible::before { filter:brightness(1.35) saturate(1); transform:scale(1.03); }
+  .modus:hover::after, .modus:focus-visible::after { box-shadow:inset 0 0 0 1px rgba(233,238,252,.28); }
+  .modus:focus-visible { outline:none; }
+  .modus span { position:absolute; z-index:1; left:clamp(14px,1.6vw,24px); bottom:clamp(12px,1.4vw,20px);
+    font-weight:200; text-transform:uppercase; letter-spacing:.42em; font-size:clamp(13px,1.25vw,18px); color:#f1efe9; }
+  #onder { margin-top:3.6vh; display:flex; align-items:center; justify-content:center; gap:14px; }
+  .rond { font:inherit; color:var(--dim); background:none; cursor:pointer; border:1px solid var(--faint); border-radius:999px;
+    height:40px; min-width:40px; padding:0 14px; display:inline-flex; align-items:center; gap:8px; font-size:12px; letter-spacing:.2em; text-transform:uppercase; transition:color .3s, border-color .3s; }
+  .rond:hover, .rond:focus-visible { color:var(--ink); border-color:#4a4f5a; outline:none; }
+  .rond svg { width:15px; height:15px; }
+  #mic.aan { color:var(--goud); border-color:rgba(232,200,122,.45); }
+  #deel { margin-top:1.6vh; display:flex; align-items:center; gap:9px; font-size:12px; color:var(--dim); cursor:pointer; max-width:34em; line-height:1.5; }
+  #deel input { appearance:none; width:14px; height:14px; flex:none; border:1px solid #4a4f5a; border-radius:3px; margin:0; display:grid; place-items:center; cursor:pointer; }
+  #deel input:checked { border-color:var(--goud); background:radial-gradient(circle, var(--goud) 0 3px, transparent 3.5px); }
+  #deel:hover, #deel2:hover, #deel3:hover { color:var(--ink); }
+  #deel3 { margin-top:.6vh; display:none; align-items:center; gap:9px; font-size:12px; color:var(--dim); cursor:pointer; max-width:34em; line-height:1.5; }
+  body.lab #deel3 { display:flex; } #deel3 a { color:var(--goud); text-decoration:none; }
+  #deel3 input { appearance:none; width:14px; height:14px; flex:none; border:1px solid #4a4f5a; border-radius:3px; margin:0; cursor:pointer; }
+  #deel3 input:checked { border-color:var(--goud); background:radial-gradient(circle, var(--goud) 0 3px, transparent 3.5px); }
+
+  #deel2 { margin-top:.8vh; display:none; align-items:center; gap:9px; font-size:12px; color:var(--dim); cursor:pointer; max-width:34em; line-height:1.5; }
+  body.lab #deel2 { display:flex; }
+  #deel2 input { appearance:none; width:14px; height:14px; flex:none; border:1px solid #4a4f5a; border-radius:3px; margin:0; cursor:pointer; }
+  #deel2 input:checked { border-color:var(--goud); background:radial-gradient(circle, var(--goud) 0 3px, transparent 3.5px); }
+  #hulpknop { padding:0; width:40px; justify-content:center; font-size:15px; letter-spacing:0; }
+  #hulp { position:fixed; inset:0; z-index:5; display:flex; align-items:center; justify-content:center; background:rgba(4,5,9,.82); backdrop-filter:blur(8px); }
+  #hulp[hidden] { display:none; }
+  #hulp div { max-width:34em; padding:2.2em; line-height:1.9; font-size:14px; color:#a9a59c; }
+  #hulp h2 { font-weight:200; letter-spacing:.42em; font-size:13px; color:var(--ink); margin:0 0 1.4em; text-transform:uppercase; }
+  #hulp p { margin:0 0 1.2em; } #hulp b { color:var(--ink); font-weight:400; } #hulp a { color:var(--ink); }
+  #stand b { font-weight:300; }
   kbd { font:inherit; border:1px solid var(--faint); border-radius:4px; padding:0 5px; }
-  #hud { position:fixed; left:50%; bottom:22px; transform:translateX(-50%); z-index:3; color:var(--dim); font-size:12px; letter-spacing:.12em;
-    text-align:center; pointer-events:none; text-shadow:0 0 6px #000; }
+  #hud { position:fixed; left:50%; bottom:22px; transform:translateX(-50%); z-index:3; color:var(--dim); font-size:11px; letter-spacing:.2em;
+    text-align:center; pointer-events:none; text-shadow:0 0 6px #000; text-transform:uppercase; }
   #hud[hidden] { display:none; }
 </style>
 </head>
 <body>
 <canvas id="zaal"></canvas>
 <div id="lobby">
-  <header>
-    <h1>ECHOKAMER</h1>
-    <p class="motto">Echo kon alleen nog nazeggen wat een ander had gezegd.</p>
-  </header>
+  <h1>De Tweede Echokamer</h1>
+  <p id="voor">de tweede</p>
+  <canvas id="kop" aria-hidden="true"></canvas>
+  <p id="stelling">Een parlement dat zichzelf herhaalt, gebouwd uit duizenden echte fragmenten uit de Tweede Kamer. Wat jij zegt, zoekt het archief op en roept het terug, in de stemmen van Kamerleden. Zet een koptelefoon op en stap de zaal in.</p>
+  <p id="labnaam">speeltuin · experimenten</p>
   <div id="modi">
-    <button class="modus" data-modus="katheder" style="background-image:url(/kamer/vr/beeld/spreken.jpg)">
-      <span class="nr">I</span><span class="titel">Spreken</span><span class="regel">Neem het woord. De Kamer zegt je na.</span></button>
-    <button class="modus" data-modus="archief" style="background-image:url(/kamer/vr/beeld/dwalen.jpg)">
-      <span class="nr">II</span><span class="titel">Dwalen</span><span class="regel">Alles wat er gezegd is, als sterren om je heen.</span></button>
-    <button class="modus" data-modus="gehoor" style="background-image:url(/kamer/vr/beeld/luisteren.jpg)">
-      <span class="nr">III</span><span class="titel">Luisteren</span><span class="regel">Iedereen praat door elkaar. Wie zegt het?</span></button>
+    <button class="modus" data-modus="katheder" style="background-image:url(/kamer/vr/beeld/spreken.jpg)"><span>Spreken</span></button>
+    <button class="modus" data-modus="archief" style="background-image:url(/kamer/vr/beeld/dwalen.jpg)"><span>Dwalen</span></button>
+    <button class="modus" data-modus="gehoor" style="background-image:url(/kamer/vr/beeld/luisteren.jpg)"><span>Luisteren</span></button>
+    <button class="modus" data-modus="ontwijk" style="background-image:url(/kamer/vr/beeld/ontwijk.jpg?v=2)"><span>Ontwijken</span></button>
+    <button class="modus" data-modus="aanzet" style="background-image:url(/kamer/vr/beeld/aanzet.jpg?v=2)"><span>Aanzetten</span></button>
+    <button class="modus" data-modus="zomer" style="background-image:url(/kamer/vr/beeld/zomer.jpg?v=2)"><span>Uitstellen</span></button>
   </div>
   <div id="onder">
-    <button id="mic" type="button">🎙 microfoon aanzetten</button>
-    <span>🎧 met koptelefoon</span>
-    <span id="stand">laden…</span>
-    <details><summary>bediening ▾</summary>
-      <p><b>Quest:</b> trigger = kiezen · knijpen = tikken met je stok · A/X ingedrukt = spreken · B/Y = menu op je pols ·
-        linkerstick = lopen · rechterstick = draaien.<br>
-        <b>Zonder bril:</b> slepen = kijken · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> = lopen · klik = kiezen · <kbd>spatie</kbd> = spreken ·
-        <kbd>G</kbd> = tikken · <kbd>M</kbd> = menu · <kbd>Esc</kbd> = terug.<br>
-        <span id="micuitleg"></span><br>
-        Stemmen uit Debat Direct, gevonden via gehoord.de, automatisch getranscribeerd. Wat je roept wordt bewaard, zonder IP-adres.<br>
-        <a href="/web">webversie</a> · <a href="/tafel/">De Tafel</a></p>
-    </details>
+    <button id="mic" class="rond" type="button" title="microfoon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span id="micstaat">microfoon</span></button>
+    <button id="hoor" class="rond" type="button" title="hoor de zaal"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></svg><span>hoor de zaal</span></button>
+    <button id="hulpknop" class="rond" type="button" title="over de Echokamer" aria-label="over de Echokamer">?</button>
+  </div>
+  <label id="deel"><input type="checkbox" id="analyse"> Wat ik zeg mag als tekst bewaard en bekeken worden, om de Echokamer te verbeteren. Mijn stem zelf bewaart de Echokamer nooit.</label>
+  <label id="deel2" class="deel alleenlab"><input type="checkbox" id="eigenoor"> Speeltuin: verstaan op onze eigen server (Parakeet), niet via ElevenLabs. Je stem verlaat de Echokamer dan niet.</label>
+  <label id="deel3" class="deel alleenlab"><input type="checkbox" id="oordev"> Ontwikkelaar: toon wat het oor verstaat en wat de ervaring ervan vindt (ook in de bril). <a href="/kamer/lab/oor">oortest&nbsp;›</a></label>
+</div>
+<div id="hulp" hidden>
+  <div>
+    <h2>De Tweede Echokamer</h2>
+    <p>Een echokamer is een ruimte waarin je vooral terughoort wat je zelf al dacht. Deze is gebouwd uit duizenden echte fragmenten uit de plenaire zaal van de Tweede Kamer: wat jij zegt, zoekt het archief op en roept het terug, met de stemmen van Kamerleden. Je hoort hoe een parlement klinkt dat zichzelf herhaalt, en hoe snel jouw stem daarin meeklinkt.</p>
+    <p><b>Spreken</b> Je staat achter het spreekgestoelte. Wat je zegt, komt uit de bankjes terug. <b>Dwalen</b> Loop door een wolk van uitspraken, geordend op onderwerp, soort zin of fractie. <b>Luisteren</b> Iedereen praat door elkaar. Vind die ene stem, of hoor je of iets van links of van rechts komt? <b>Ontwijken</b> Vragen vliegen op je af. Ontwijk ze met je lijf en met de zinnen waarmee ministers het altijd doen.</p>
+    <p><b>Zet een koptelefoon op.</b> De stemmen komen uit de zaal om je heen: links, rechts, achter je, ver weg. Op speakers is het een kakofonie; met een koptelefoon hoor je waar iemand zit.</p>
+    <p><b>In de Quest</b> · trigger: kiezen · knijpen: vastpakken · A of X ingedrukt: spreken · B of Y: menu · linkerstick: lopen · rechterstick: draaien. Bij je controllers verschijnen steeds even de knoppen die je nodig hebt.</p>
+    <p><b>Op een scherm</b> · slepen: rondkijken · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>: lopen · klikken: kiezen · <kbd>spatie</kbd>: spreken · <kbd>M</kbd>: menu · <kbd>Esc</kbd>: terug.</p>
+    <p id="micuitleg"></p>
+    <p><b>Je stem</b> · Zonder microfoon werkt alles, met microfoon doe je mee. Wat je zegt wordt live omgezet in tekst (nu nog via ElevenLabs) en als zoekwoord in het archief opgezocht. De Echokamer bewaart je stem nooit. Je tekst alleen als je het vinkje aanzet. Verder tellen we anoniem wat er gebeurt, zoals welke ruimte je kiest en hoe lang, zonder cookies.</p>
+    <p class="alleenlab"><b>Leen je stem</b> (speeltuin, bij Spreken) stuurt één korte opname naar ElevenLabs. Vier stemmen in de zaal zeggen jouw zin na, in jouw tempo maar in hun eigen klank. Het zijn bestaande ElevenLabs-stemmen: echte Kamerleden worden nooit nagemaakt.</p>
+    <p><b>De stemmen</b> zijn allemaal echt: Debat Direct, via gehoord.de, automatisch getranscribeerd en geknipt. Niets is nagemaakt of ingesproken. <span id="stand">laden…</span></p>
+    <p><a href="/web">webversie</a> · <a href="/tafel/">De Tafel</a> · <a href="/kamer/lab/" class="nietlab">speeltuin (experimenten)</a><a href="/kamer/vr/" class="alleenlab">publieke versie</a></p>
   </div>
 </div>
 <div id="hud" hidden></div>
+<script type="module" src="/kamer/vr/lobby.js"></script>
 <script type="module" src="/kamer/vr/app.js"></script>
 </body>
 </html>

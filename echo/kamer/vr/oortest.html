@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Oortest · Echokamer speeltuin</title>
+<style>
+  @font-face { font-family:"Geist"; src:url("/kamer/vr/lib/geist.ttf") format("truetype"); font-weight:100 900; }
+  :root { --bg:#0b0c0f; --kaart:#13151a; --lijn:rgba(255,255,255,.1); --ink:#eceae4; --dim:#8f8b82; --goud:#e8c87a; --rood:#e0a08f; --groen:#9fd4b0; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:14px/1.5 "Geist",system-ui,sans-serif; padding:28px clamp(16px,4vw,48px) 60px; }
+  h1 { font-weight:300; letter-spacing:.3em; text-transform:uppercase; font-size:15px; margin:0 0 4px; }
+  .sub { color:var(--dim); font-size:13px; max-width:60em; margin:0 0 22px; }
+  .rij { display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin-bottom:16px; }
+  button, select, input[type=text] { font:inherit; color:var(--ink); background:var(--kaart); border:1px solid var(--lijn); border-radius:8px; padding:8px 12px; }
+  button { cursor:pointer; } button:hover { border-color:rgba(255,255,255,.3); }
+  #spreek { min-width:220px; padding:12px 18px; font-size:15px; }
+  #spreek.aan { background:#3a1715; border-color:#ff3b30; }
+  label { color:var(--dim); font-size:13px; display:flex; gap:6px; align-items:center; cursor:pointer; }
+  #meter { width:180px; height:8px; background:#1c1f26; border-radius:4px; overflow:hidden; } #meter i { display:block; height:100%; width:0; background:var(--ink); transition:width .05s; }
+  .kolommen { display:grid; grid-template-columns:repeat(auto-fit,minmax(320px,1fr)); gap:14px; margin-bottom:18px; }
+  .kaart { background:var(--kaart); border:1px solid var(--lijn); border-radius:12px; padding:14px 16px; }
+  .kaart h2 { margin:0 0 8px; font-size:12px; font-weight:500; letter-spacing:.14em; text-transform:uppercase; color:var(--dim); display:flex; justify-content:space-between; }
+  .tekst { min-height:3.2em; font-size:18px; font-weight:300; } .tekst .deel { color:var(--dim); }
+  .cijfers { display:flex; gap:16px; flex-wrap:wrap; color:var(--dim); font-size:12px; margin-top:8px; font-variant-numeric:tabular-nums; } .cijfers b { color:var(--ink); font-weight:500; }
+  .oordeel { margin-top:10px; font-size:13px; } .oordeel .ok { color:var(--goud); } .oordeel .nee { color:var(--rood); }
+  #verwacht { font-size:20px; font-weight:300; line-height:1.6; min-height:1.6em; }
+  #verwacht span { margin-right:.3em; } #verwacht .r1 { color:var(--goud); } #verwacht .r2 { text-decoration:underline; text-decoration-color:var(--groen); text-underline-offset:5px; }
+  .zinnen { display:flex; gap:6px; flex-wrap:wrap; margin-top:10px; } .zinnen button { padding:4px 10px; font-size:12px; color:var(--dim); }
+  .zinnen button.gekozen { color:var(--goud); border-color:rgba(232,200,122,.5); }
+  table { width:100%; border-collapse:collapse; font-size:12.5px; } th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--lijn); vertical-align:top; }
+  th { color:var(--dim); font-weight:400; } td.ok { color:var(--goud); } td.nee { color:var(--rood); } td.num { font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .samen { color:var(--dim); font-size:12.5px; margin:8px 0 0; } .samen b { color:var(--ink); font-weight:500; }
+  .noot { color:var(--dim); font-size:12px; margin-top:26px; max-width:60em; }
+  a { color:var(--goud); }
+  kbd { font:11px ui-monospace,Menlo,monospace; border:1px solid var(--lijn); border-radius:4px; padding:1px 5px; }
+</style>
+</head>
+<body>
+<h1>Oortest</h1>
+<p class="sub">Wat verstaat het oor, hoe snel, en wat vindt de Echokamer ervan? Kies wat je gaat zeggen, houd <kbd>spatie</kbd> ingedrukt (of klik), en zeg het: goed, half, of juist iets heel anders. De score gebruikt dezelfde regels als de ervaringen (<code>match.js</code>, drempel 30%). <a href="/kamer/lab/">← speeltuin</a></p>
+
+<div class="rij">
+  <button id="spreek" type="button">● spreek (spatie)</button>
+  <div id="meter"><i></i></div>
+  <label><input type="checkbox" id="metP" checked> Parakeet (eigen server)</label>
+  <label><input type="checkbox" id="metS"> ElevenLabs Scribe ernaast (kost tegoed)</label>
+  <span id="stand" class="sub" style="margin:0"></span>
+</div>
+
+<div class="kaart" style="margin-bottom:14px">
+  <h2><span>verwacht</span><span id="soortNaam"></span></h2>
+  <div id="verwacht"></div>
+  <div class="rij" style="margin:10px 0 0">
+    <select id="set">
+      <option value="speech">Spreken · maidenspeech-regels</option>
+      <option value="ontwijk">Ontwijken · de vijf formules</option>
+      <option value="clichés">Aanzetten · Kamerclichés</option>
+      <option value="vrij">Vrij · niets verwacht</option>
+    </select>
+    <input type="text" id="eigen" placeholder="of typ zelf een verwachte zin…" style="flex:1;min-width:220px">
+  </div>
+  <div class="zinnen" id="zinnen"></div>
+</div>
+
+<div class="kolommen">
+  <div class="kaart" id="kP"><h2><span>Parakeet · eigen server</span><span id="pStaat">—</span></h2>
+    <div class="tekst" id="pTekst"></div>
+    <div class="cijfers"><span>eerste woord <b id="pLat">—</b></span><span>verstaan <b id="pMs">—</b></span><span>heen-en-terug <b id="pRtt">—</b></span><span>buffer <b id="pBuf">—</b></span><span>stukken <b id="pStuk">—</b></span></div>
+    <div class="oordeel" id="pOordeel"></div></div>
+  <div class="kaart" id="kS" hidden><h2><span>ElevenLabs Scribe · realtime</span><span id="sStaat">—</span></h2>
+    <div class="tekst" id="sTekst"></div>
+    <div class="cijfers"><span>eerste woord <b id="sLat">—</b></span><span>definitief na loslaten <b id="sDef">—</b></span></div>
+    <div class="oordeel" id="sOordeel"></div></div>
+</div>
+
+<div class="kaart">
+  <h2><span>pogingen</span><button id="wis" type="button" style="padding:2px 8px;font-size:11px">wissen</button></h2>
+  <table><thead><tr><th>#</th><th>bron</th><th>verwacht</th><th>gehoord</th><th>score</th><th>oordeel</th><th>eerste woord</th><th>klaar na loslaten</th></tr></thead><tbody id="log"></tbody></table>
+  <p class="samen" id="samen"></p>
+</div>
+
+<p class="noot">Privacy: je audio gaat naar onze eigen server (Parakeet) en wordt daar alleen in het geheugen verstaan en weggegooid zodra je loslaat. Met het tweede vinkje gaat dezelfde audio óók naar ElevenLabs. Deze pagina bewaart niets: de tabel verdwijnt als je hem sluit.</p>
+
+<script type="module">
+import { normT, woorden, oordeel, dekking, lijkt } from "/kamer/vr/match.js";
+const $ = id => document.getElementById(id);
+
+// ── wat je kunt zeggen ──
+const SETS = {
+  speech: ["Dank u wel, voorzitter.", "Goedemorgen.", "Aan de publieke tribune.", "En aan de mensen thuis.", "U kent mij nog niet.", "Mijn moeder zei altijd:", "zeg wat je denkt. En doe wat je zegt.", "Mensen hebben zorgen.", "Over stikstof.", "Over klimaatverandering.", "En wat krijgen ze?", "Nader onderzoek.", "Een taskforce."],
+  // zelfde formules en regels als Ontwijken (spelen.js ZETTEN)
+  ontwijk: [["daar kom ik op terug", /\bterug\b/], ["ik ga niet vooruitlopen op", /vooruit/], ["dat is een goede vraag", /(goede|goeie|terechte|belangrijke|interessante|mooie) vraag/],
+            ["zoals ik al zei", /zoals ik|al gezegd|al beantwoord|heb ik al|al aangegeven/], ["daar ga ik niet over", /niet over|niet aan mij|aan de kamer/]],
+  "clichés": ["daar ga ik niet over", "het is wat het is", "te zijner tijd", "in samenhang", "nader onderzoek", "ik kan het niet mooier maken", "langs elkaar heen praten", "via de voorzitter"],
+  vrij: [],
+};
+let set = "speech", doel = SETS.speech[0];
+function toonZinnen() {
+  const z = $("zinnen"); z.innerHTML = "";
+  $("soortNaam").textContent = { speech: "speech: lage drempel, ongeveer zeggen wat er staat", ontwijk: "ontwijken: één van de formules, herkend op kernwoorden", "clichés": "aanzetten: de woorden van de formule (≥ 50%)", vrij: "alleen verstaan, geen oordeel" }[set];
+  for (const x of SETS[set]) {
+    const t = Array.isArray(x) ? x[0] : x, b = document.createElement("button");
+    b.textContent = t; b.className = t === doel ? "gekozen" : ""; b.onclick = () => { doel = t; $("eigen").value = ""; toonZinnen(); tekenVerwacht(); };
+    z.appendChild(b);
+  }
+  tekenVerwacht();
+}
+$("set").onchange = e => { set = e.target.value; const x = SETS[set][0]; doel = set === "vrij" ? "" : Array.isArray(x) ? x[0] : x; toonZinnen(); };
+$("eigen").oninput = e => { doel = e.target.value; tekenVerwacht(); };
+// de verwachte woorden: goud = Parakeet hoorde het, groen onderstreept = Scribe hoorde het
+function tekenVerwacht() {
+  const v = woorden(doel), p = woorden(P.tekst()), s = woorden(S.tekst());
+  $("verwacht").innerHTML = v.length ? v.map(t => `<span class="${p.some(x => lijkt(x, t)) ? "r1" : ""} ${s.some(x => lijkt(x, t)) ? "r2" : ""}">${t}</span>`).join("") : '<span style="color:var(--dim)">— (vrij)</span>';
+}
+// het oordeel, per ervaring zoals in de bril
+function beoordeel(gehoord) {
+  if (!doel || set === "vrij") return null;
+  if (set === "ontwijk" && !$("eigen").value) {
+    const w = normT(gehoord), hit = SETS.ontwijk.find(([, re]) => re.test(w));
+    return { goed: !!hit && hit[0] === doel, score: dekking(doel, gehoord).score, tekst: hit ? (hit[0] === doel ? `formule herkend` : `andere formule: “${hit[0]}”`) : "geen formule" };
+  }
+  if (set === "clichés" && !$("eigen").value) { const d = dekking(doel, gehoord); return { goed: d.score >= .5, score: d.score, tekst: `${Math.round(d.score * 100)}% van de woorden` }; }
+  const o = oordeel(doel, gehoord, { drempel: .3 });
+  return { goed: o.goed, score: o.score, tekst: o.goed ? "herkend" : o.anders ? "iets anders gezegd → de voorzitter" : o.leeg ? "niets verstaan" : "te weinig herkend" };
+}
+function toonOordeel(el, gehoord) {
+  const o = beoordeel(gehoord);
+  el.innerHTML = o ? `<span class="${o.goed ? "ok" : "nee"}">${o.goed ? "✓" : "✗"} ${o.tekst}</span> · score ${Math.round(o.score * 100)}%` : "";
+}
+
+// ── microfoon: dezelfde werker als de bril, omzetten naar 16 kHz ──
+let ac, werker, mic, opnemen = false, rest = new Float32Array(0), t0 = 0, spraakT = 0, losT = 0, niveau = 0;
+async function micKlaar() {
+  if (werker) return;
+  ac = new AudioContext(); mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+  await ac.audioWorklet.addModule("/kamer/werker.js");
+  werker = new AudioWorkletNode(ac, "doorgeef"); const s = ac.createGain(); s.gain.value = 0;
+  ac.createMediaStreamSource(mic).connect(werker).connect(s).connect(ac.destination);
+  werker.port.onmessage = e => {
+    let som = 0; for (const v of e.data) som += v * v;
+    const n = Math.min(1, Math.max(0, (10 * Math.log10(som / e.data.length + 1e-12) + 62) / 40)); niveau = Math.max(n, niveau * .9);
+    $("meter").firstChild.style.width = (niveau * 100) + "%";
+    if (!opnemen) return;
+    if (n > .35 && !spraakT) spraakT = performance.now();
+    const pcm = naar16k([e.data]); P.voeg(pcm); S.voeg(pcm);
+  };
+}
+function naar16k(stukken) {
+  const r = ac.sampleRate / 16000, n0 = rest.length + stukken.reduce((a, s) => a + s.length, 0);
+  const inn = new Float32Array(n0); inn.set(rest); let o = rest.length; for (const s of stukken) { inn.set(s, o); o += s.length; }
+  const n = Math.floor(n0 / r), u = new Int16Array(n);
+  for (let i = 0; i < n; i++) { const a = Math.floor(i * r), b = Math.max(a + 1, Math.floor((i + 1) * r)); let som = 0; for (let j = a; j < b; j++) som += inn[j]; const v = Math.max(-1, Math.min(1, som / (b - a))); u[i] = v < 0 ? v * 32768 : v * 32767; }
+  rest = inn.slice(Math.floor(n * r)); return u;
+}
+const ms = t => t == null ? "—" : `${Math.round(t)} ms`;
+
+// ── Parakeet: stukjes van ≥ 0,4 s, één tegelijk onderweg (net als in de bril) ──
+const P = {
+  aan: false, id: null, stukken: [], n: 0, bezig: null, def: "", deel: "", lat: null,
+  tekst() { return `${this.def} ${this.deel}`.trim(); },
+  async begin() {
+    Object.assign(this, { aan: $("metP").checked, id: null, stukken: [], n: 0, bezig: null, def: "", deel: "", lat: null });
+    if (!this.aan) return;
+    $("pStaat").textContent = "verbinden…";
+    const r = await fetch("/kamer/oor/begin", { method: "POST" }).catch(() => null);
+    const j = r && r.ok ? await r.json() : null;
+    if (!j?.id) { this.aan = false; $("pStaat").textContent = r ? `fout ${r.status}` : "offline"; return; }
+    this.id = j.id; $("pStaat").textContent = "luistert";
+  },
+  voeg(pcm) { if (!this.aan) return; this.stukken.push(pcm); this.n += pcm.length; if (this.n >= 6400) this.stuur(); },
+  stuur() {
+    if (!this.id || this.bezig || !this.n) return this.bezig;
+    const buf = new Int16Array(this.n); let i = 0; for (const s of this.stukken) { buf.set(s, i); i += s.length; } this.stukken = []; this.n = 0;
+    const t = performance.now();
+    this.bezig = fetch(`/kamer/oor/${this.id}`, { method: "POST", headers: { "Content-Type": "application/octet-stream" }, body: buf.buffer })
+      .then(r => r.ok ? r.json() : null).then(j => {
+        if (!j) return;
+        $("pRtt").textContent = ms(performance.now() - t); $("pMs").textContent = ms(j.ms); $("pBuf").textContent = `${j.buf} s`; $("pStuk").textContent = j.stukken;
+        $("pStaat").textContent = j.praat ? "hoort spraak" : "stil";
+        this.def = j.def || ""; this.deel = j.deel || ""; this.toon();
+      }).catch(() => {}).finally(() => { this.bezig = null; if (this.n >= 6400 && opnemen) this.stuur(); });
+    return this.bezig;
+  },
+  toon() {
+    if (this.tekst() && this.lat == null && spraakT) { this.lat = performance.now() - spraakT; $("pLat").textContent = ms(this.lat); }
+    $("pTekst").innerHTML = `${esc(this.def)} <span class="deel">${esc(this.deel)}</span>`; toonOordeel($("pOordeel"), this.tekst()); tekenVerwacht();
+  },
+  async einde() {
+    if (!this.aan || !this.id) return null;
+    await this.bezig; await this.stuur();
+    const j = await fetch(`/kamer/oor/${this.id}/einde`, { method: "POST" }).then(r => r.json()).catch(() => ({}));
+    this.def = j.tekst || this.tekst(); this.deel = ""; this.toon(); $("pStaat").textContent = "klaar";
+    return { tekst: this.def, lat: this.lat, klaar: performance.now() - losT };
+  },
+};
+
+// ── ElevenLabs Scribe realtime (zelfde sleutel en instellingen als de bril) ──
+const S = {
+  aan: false, ws: null, open: false, rij: [], def: "", deel: "", lat: null, opDef: null,
+  tekst() { return `${this.def} ${this.deel}`.trim(); },
+  async begin() {
+    Object.assign(this, { aan: $("metS").checked, ws: null, open: false, rij: [], def: "", deel: "", lat: null });
+    $("kS").hidden = !this.aan; if (!this.aan) return;
+    $("sStaat").textContent = "sleutel…";
+    const j = await fetch("/kamer/sleutel", { method: "POST" }).then(r => r.ok ? r.json() : {}).catch(() => ({}));
+    if (!j.token) { this.aan = false; $("sStaat").textContent = "geen sleutel"; return; }
+    const ws = this.ws = new WebSocket(`wss://api.elevenlabs.io/v1/speech-to-text/realtime?model_id=scribe_v2_realtime&language_code=nl&audio_format=pcm_16000&commit_strategy=manual&token=${encodeURIComponent(j.token)}`);
+    ws.onopen = () => { this.open = true; for (const m of this.rij) ws.send(m); this.rij = []; $("sStaat").textContent = "luistert"; };
+    ws.onmessage = e => {
+      let m; try { m = JSON.parse(e.data); } catch { return; }
+      if (m.message_type === "partial_transcript") { if (m.text) this.deel = m.text; this.toon(); }
+      else if (m.message_type === "committed_transcript") { this.def = `${this.def} ${m.text || ""}`.trim(); this.deel = ""; this.toon(); this.opDef?.(); }
+    };
+    ws.onclose = () => { this.open = false; this.opDef?.(); };
+  },
+  voeg(pcm, commit = false) {
+    if (!this.aan) return;
+    const u8 = new Uint8Array(pcm.buffer); let s = ""; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000));
+    const m = JSON.stringify({ message_type: "input_audio_chunk", audio_base_64: btoa(s), commit, sample_rate: 16000 });
+    this.open ? this.ws.send(m) : this.rij.push(m);
+  },
+  toon() {
+    if (this.tekst() && this.lat == null && spraakT) { this.lat = performance.now() - spraakT; $("sLat").textContent = ms(this.lat); }
+    $("sTekst").innerHTML = `${esc(this.def)} <span class="deel">${esc(this.deel)}</span>`; toonOordeel($("sOordeel"), this.tekst()); tekenVerwacht();
+  },
+  async einde() {
+    if (!this.aan || !this.ws) return null;
+    this.voeg(new Int16Array(0), true);
+    await new Promise(k => { this.opDef = k; setTimeout(k, 3000); }); this.opDef = null;
+    const klaar = performance.now() - losT; $("sDef").textContent = ms(klaar);
+    this.ws.close(); $("sStaat").textContent = "klaar";
+    return { tekst: this.tekst(), lat: this.lat, klaar };
+  },
+};
+const esc = t => String(t || "").replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" })[c]);
+
+// ── een poging ──
+let poging = 0; const pogingen = [];
+async function start() {
+  if (opnemen) return;
+  try { await micKlaar(); } catch { $("stand").textContent = "geen microfoon"; return; }
+  await ac.resume();
+  rest = new Float32Array(0); spraakT = 0; t0 = performance.now();
+  for (const k of ["pLat", "pMs", "pRtt", "pBuf", "pStuk", "sLat", "sDef"]) $(k).textContent = "—";
+  $("pTekst").innerHTML = $("sTekst").innerHTML = $("pOordeel").innerHTML = $("sOordeel").innerHTML = "";
+  await Promise.all([P.begin(), S.begin()]);
+  opnemen = true; $("spreek").classList.add("aan"); $("spreek").textContent = "■ laat los om te stoppen";
+}
+async function stop() {
+  if (!opnemen) return;
+  await new Promise(r => setTimeout(r, 150));
+  opnemen = false; losT = performance.now(); $("spreek").classList.remove("aan"); $("spreek").textContent = "● spreek (spatie)";
+  const [p, s] = await Promise.all([P.einde(), S.einde()]);
+  poging++;
+  for (const [bron, r] of [["Parakeet", p], ["Scribe", s]]) {
+    if (!r) continue;
+    const o = beoordeel(r.tekst);
+    pogingen.push({ bron, o, ...r });
+    const tr = document.createElement("tr");
+    tr.innerHTML = `<td class="num">${poging}</td><td>${bron}</td><td>${esc(doel || "—")}</td><td>${esc(r.tekst) || '<span style="color:var(--dim)">(niets)</span>'}</td>`
+      + `<td class="num">${o ? Math.round(o.score * 100) + "%" : "—"}</td><td class="${o ? (o.goed ? "ok" : "nee") : ""}">${o ? (o.goed ? "✓ " : "✗ ") + o.tekst : "—"}</td><td class="num">${ms(r.lat)}</td><td class="num">${ms(r.klaar)}</td>`;
+    $("log").prepend(tr);
+  }
+  samenvatting();
+}
+function samenvatting() {
+  const per = b => pogingen.filter(x => x.bron === b), gem = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : null;
+  $("samen").innerHTML = ["Parakeet", "Scribe"].filter(b => per(b).length).map(b => {
+    const a = per(b), m = a.filter(x => x.o);
+    return `<b>${b}</b>: ${a.length} pogingen · herkend ${m.length ? Math.round(100 * m.filter(x => x.o.goed).length / m.length) + "%" : "—"} · eerste woord gem. ${ms(gem(a.map(x => x.lat).filter(x => x != null)))} · klaar na loslaten gem. ${ms(gem(a.map(x => x.klaar)))}`;
+  }).join("<br>");
+}
+$("wis").onclick = () => { pogingen.length = 0; poging = 0; $("log").innerHTML = ""; $("samen").innerHTML = ""; };
+$("spreek").addEventListener("pointerdown", e => { e.preventDefault(); start(); });
+$("spreek").addEventListener("pointerup", stop); $("spreek").addEventListener("pointerleave", stop);
+addEventListener("keydown", e => { if (e.code === "Space" && !e.repeat && document.activeElement?.tagName !== "INPUT") { e.preventDefault(); start(); } });
+addEventListener("keyup", e => { if (e.code === "Space" && document.activeElement?.tagName !== "INPUT") { e.preventDefault(); stop(); } });
+$("metS").onchange = e => { $("kS").hidden = !e.target.checked; };
+toonZinnen();
+fetch("/kamer/oor/begin", { method: "POST" }).then(r => { $("stand").textContent = r.ok ? "Parakeet staat klaar" : r.status === 503 ? "Parakeet niet geïnstalleerd" : `Parakeet: ${r.status}`; if (r.ok) r.json().then(j => fetch(`/kamer/oor/${j.id}/einde`, { method: "POST" })); });
+</script>
+</body>
+</html>

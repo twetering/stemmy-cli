@@ -1,8 +1,10 @@
 // Service worker van Echokamer VR: de app, three.js, het pakket en alle stemmen offline.
-const KERN = "ek-kern-v7", STEMMEN = "ek-stemmen-v1";
-const BESTANDEN = ["/kamer/vr/", "/kamer/vr/app.js", "/kamer/vr/kern.js", "/kamer/vr/lib/three.module.js", "/kamer/vr/lib/three.core.js",
+const KERN = "ek-kern-v23", STEMMEN = "ek-stemmen-v1";
+const START = new URL("./", location).pathname;           // /kamer/vr/ of /kamer/lab/ (de speeltuin)
+const BESTANDEN = [START, "/kamer/vr/app.js", "/kamer/vr/kern.js", "/kamer/vr/match.js", "/kamer/vr/spelen.js", "/kamer/vr/lobby.js", "/kamer/vr/lib/geist.ttf", "/kamer/vr/lib/three.module.js", "/kamer/vr/lib/three.core.js",
   "/kamer/vr/pakket.json", "/kamer/werker.js",
-  "/kamer/vr/beeld/spreken.jpg", "/kamer/vr/beeld/dwalen.jpg", "/kamer/vr/beeld/luisteren.jpg"];
+  "/kamer/vr/beeld/spreken.jpg", "/kamer/vr/beeld/dwalen.jpg", "/kamer/vr/beeld/luisteren.jpg", "/kamer/vr/beeld/ontwijk.jpg", "/kamer/vr/beeld/aanzet.jpg", "/kamer/vr/beeld/zomer.jpg",
+  "/kamer/vr/geluid/zaal.mp3", "/kamer/vr/geluid/dwalen.mp3", "/kamer/vr/geluid/spanning.mp3", "/kamer/vr/geluid/suis.mp3", "/kamer/vr/geluid/vonk.mp3", "/kamer/vr/geluid/hamer.mp3"];
 
 self.addEventListener("install", e => { e.waitUntil(caches.open(KERN).then(c => c.addAll(BESTANDEN)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => {
@@ -23,7 +25,7 @@ self.addEventListener("fetch", e => {
     }));
     return;
   }
-  if (u.pathname.startsWith("/kamer/vr/") || u.pathname === "/kamer/werker.js") {   // eerst het net, anders de cache
+  if (u.pathname.startsWith("/kamer/vr/") || u.pathname === START || u.pathname === "/kamer/werker.js") {   // eerst het net, anders de cache
     e.respondWith(fetch(e.request).then(r => {
       if (r.ok) { const k = r.clone(); caches.open(KERN).then(c => c.put(u.pathname, k)); }
       return r;

@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Echokamer · speltest</title>
+<style>
+  @font-face { font-family:"Geist"; src:url(/kamer/vr/lib/geist.ttf) format("truetype"); font-weight:100 900; }
+  .viz-root { color-scheme:dark; --surface-0:#07080c; --surface-1:#0f1117; --rand:#1d2029; --text-primary:#ebe8e1; --text-secondary:#8f8c86;
+    --series-1:#338ced; --series-2:#e76624; --grid:#23262f; --goud:#e8c87a; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--surface-0); color:var(--text-primary); font:300 14px/1.5 "Geist",system-ui,sans-serif; -webkit-font-smoothing:antialiased; }
+  main { max-width:1280px; margin:0 auto; padding:36px 28px 80px; }
+  header { display:flex; align-items:flex-end; justify-content:space-between; gap:20px; flex-wrap:wrap; margin-bottom:28px; }
+  h1 { font-weight:200; font-size:13px; letter-spacing:.5em; text-transform:uppercase; margin:0 0 6px; }
+  .sub { color:var(--text-secondary); font-size:12px; }
+  .filters { display:flex; gap:10px; }
+  select { background:var(--surface-1); color:var(--text-primary); border:1px solid var(--rand); border-radius:6px; padding:7px 10px; font:inherit; font-size:13px; }
+  .kpis { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px, 1fr)); gap:10px; margin-bottom:26px; }
+  .kpi { background:var(--surface-1); border:1px solid var(--rand); border-radius:8px; padding:14px 16px; }
+  .kpi b { display:block; font-weight:200; font-size:30px; line-height:1.1; font-variant-numeric:tabular-nums; }
+  .kpi span { color:var(--text-secondary); font-size:12px; }
+  .grid { display:grid; grid-template-columns:repeat(12, 1fr); gap:14px; }
+  section { background:var(--surface-1); border:1px solid var(--rand); border-radius:8px; padding:18px 20px; grid-column:span 12; min-width:0; }
+  .h6 { grid-column:span 6; } .h4 { grid-column:span 4; } .h8 { grid-column:span 8; }
+  @media (max-width:900px) { .h6, .h4, .h8 { grid-column:span 12; } }
+  h2 { font-weight:300; font-size:14px; margin:0 0 2px; }
+  .uitleg { color:var(--text-secondary); font-size:12px; margin:0 0 14px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; font-variant-numeric:tabular-nums; }
+  th { text-align:left; font-weight:400; color:var(--text-secondary); font-size:11px; letter-spacing:.06em; padding:6px 8px; border-bottom:1px solid var(--rand); }
+  td { padding:7px 8px; border-bottom:1px solid #15171e; vertical-align:top; }
+  td.n, th.n { text-align:right; }
+  .scroll { max-height:420px; overflow:auto; }
+  .balk { display:grid; grid-template-columns:minmax(90px, 32%) 1fr 54px; align-items:center; gap:10px; margin:5px 0; font-size:13px; }
+  .balk .spoor { height:12px; position:relative; }
+  .balk .vul { position:absolute; left:0; top:0; bottom:0; background:var(--series-1); border-radius:0 4px 4px 0; }
+  .balk .w { text-align:right; color:var(--text-secondary); font-variant-numeric:tabular-nums; }
+  .legenda { display:flex; gap:16px; font-size:12px; color:var(--text-secondary); margin:0 0 8px; }
+  .legenda i { display:inline-block; width:10px; height:10px; border-radius:2px; margin-right:6px; vertical-align:-1px; }
+  svg text { fill:var(--text-secondary); font:11px "Geist",system-ui,sans-serif; }
+  #tip { position:fixed; pointer-events:none; background:#191c24; border:1px solid #2c303b; border-radius:6px; padding:7px 10px; font-size:12px; display:none; z-index:9; }
+  .leeg { color:var(--text-secondary); font-size:13px; padding:10px 0; }
+  .tag { display:inline-block; font-size:10px; letter-spacing:.08em; border:1px solid var(--rand); border-radius:999px; padding:0 7px; color:var(--text-secondary); }
+  .goed { color:#7fd18a; } .matig { color:#e8c87a; } .slecht { color:#eb6263; }
+  .toggle { font-size:12px; color:var(--text-secondary); cursor:pointer; text-decoration:underline; }
+</style>
+</head>
+<body class="viz-root">
+<main>
+  <header>
+    <div><h1>Echokamer · speltest</h1><div class="sub" id="stand">laden…</div></div>
+    <div class="filters">
+      <select id="dagen" aria-label="periode"><option value="1">vandaag</option><option value="7">7 dagen</option><option value="30" selected>30 dagen</option><option value="0">alles</option></select>
+      <select id="versie" aria-label="versie"><option value="alle">publiek + speeltuin</option><option value="publiek">publiek</option><option value="lab">speeltuin</option></select>
+    </div>
+  </header>
+  <div class="kpis" id="kpis"></div>
+  <div class="grid">
+    <section class="h8"><h2>Sessies per dag</h2><p class="uitleg">Elke keer dat iemand de pagina opent. Blauw: de bril werd opgezet.</p>
+      <div class="legenda"><span><i style="background:var(--series-1)"></i>in de bril</span><span><i style="background:var(--series-2)"></i>zonder bril</span></div><div id="perdag"></div></section>
+    <section class="h4"><h2>Trechter</h2><p class="uitleg">Hoeveel sessies elke stap halen (% van geopend).</p><div id="trechter"></div></section>
+
+    <section><h2>Per ervaring</h2><p class="uitleg">Kort = binnen 30 s weer weg (eerste-indruk-afhakers). Uitgespeeld = het slot bereikt. FPS alleen in de bril; de Quest wil 72.</p><div id="modi"></div></section>
+
+    <section class="h4"><h2>Waar eindigt een bezoek</h2><p class="uitleg">De laatst gekozen ervaring per sessie.</p><div id="laatst"></div></section>
+    <section class="h4"><h2>Hoe verlaten ze een ervaring</h2><p class="uitleg">wissel = naar een andere · lobby = terug · opnieuw = nog eens.</p><div id="hoe"></div></section>
+    <section class="h4"><h2>Apparaten</h2><p class="uitleg">Uit de browser afgeleid.</p><div id="apparaten"></div></section>
+
+    <section class="h6"><h2>Van … naar …</h2><p class="uitleg">De vaakste overstappen tussen ervaringen.</p><div id="overgangen"></div></section>
+    <section class="h6"><h2>Spelmomenten</h2><p class="uitleg">Wat er in de spellen gebeurt (geraakt, ontweken, gevonden, schoten).</p><div id="spel"></div></section>
+
+    <section class="h8"><h2>Wat mensen zeggen</h2><p class="uitleg">Alleen van bezoekers die het vinkje aanzetten. Stem wordt nooit bewaard, alleen tekst.</p><div id="uitspraken"></div></section>
+    <section class="h4"><h2>Woorden</h2><p class="uitleg">Vaakst gezegd, zonder stopwoorden.</p><div id="woorden"></div></section>
+
+    <section class="h6"><h2>Spreken: wat in de put viel</h2><p class="uitleg">Roepen bij Spreken (alleen met vinkje, of van vóór het vinkje).</p><div id="roepen"></div></section>
+    <section class="h6"><h2>Menuknoppen</h2><p class="uitleg">Waar in het polsmenu op gedrukt wordt.</p><div id="menu"></div></section>
+
+    <section class="h6"><h2>Fouten</h2><p class="uitleg">JavaScript-fouten uit de bril, gegroepeerd.</p><div id="fouten"></div></section>
+    <section class="h6"><h2>Recente sessies</h2><p class="uitleg">Eén regel per bezoek.</p><div id="sessies"></div></section>
+  </div>
+</main>
+<div id="tip"></div>
+<script>
+const $ = id => document.getElementById(id), tip = $("tip");
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const tijd = s => s == null ? "–" : s < 60 ? `${Math.round(s)} s` : s < 3600 ? `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}` : `${(s / 3600).toFixed(1)} u`;
+const pct = v => v == null ? "–" : `${v}%`;
+const wanneer = ts => new Date(ts).toLocaleString("nl-NL", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+function toon(e, html) { tip.innerHTML = html; tip.style.display = "block"; tip.style.left = Math.min(innerWidth - 220, e.clientX + 14) + "px"; tip.style.top = e.clientY + 14 + "px"; }
+document.addEventListener("mouseover", e => { const t = e.target.closest("[data-tip]"); if (!t) tip.style.display = "none"; });
+document.addEventListener("mousemove", e => { const t = e.target.closest("[data-tip]"); if (t) toon(e, t.dataset.tip); });
+
+function balken(el, rijen, { fmt = v => v, max } = {}) {
+  if (!rijen.length) { el.innerHTML = '<div class="leeg">nog niets</div>'; return; }
+  const top = max ?? Math.max(...rijen.map(r => r[1]), 1);
+  el.innerHTML = rijen.map(([k, v, t]) => `<div class="balk" data-tip="${esc(t || `${k}: ${fmt(v)}`)}"><span>${esc(k)}</span><span class="spoor"><span class="vul" style="width:${Math.max(.5, 100 * v / top)}%"></span></span><span class="w">${esc(fmt(v))}</span></div>`).join("");
+}
+function tabel(el, kop, rijen, n = []) {
+  if (!rijen.length) { el.innerHTML = '<div class="leeg">nog niets</div>'; return; }
+  el.innerHTML = `<div class="scroll"><table><thead><tr>${kop.map((k, i) => `<th class="${n.includes(i) ? "n" : ""}">${esc(k)}</th>`).join("")}</tr></thead><tbody>${rijen.map(r => `<tr>${r.map((c, i) => `<td class="${n.includes(i) ? "n" : ""}">${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+}
+function perDag(el, data) {
+  if (!data.length) { el.innerHTML = '<div class="leeg">nog geen sessies</div>'; return; }
+  const W = el.clientWidth || 700, H = 210, l = 34, b = 24, t = 8, bw = Math.max(4, Math.min(34, (W - l) / data.length - 4));
+  const max = Math.max(...data.map(d => d.sessies), 1), stap = Math.max(1, Math.ceil(max / 4));
+  const y = v => t + (H - t - b) * (1 - v / (Math.ceil(max / stap) * stap));
+  let s = `<svg width="${W}" height="${H}" role="img" aria-label="sessies per dag">`;
+  for (let v = 0; v <= Math.ceil(max / stap) * stap; v += stap) s += `<line x1="${l}" x2="${W}" y1="${y(v)}" y2="${y(v)}" stroke="var(--grid)"/><text x="${l - 6}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
+  const dx = (W - l) / data.length;
+  data.forEach((d, i) => {
+    const x = l + i * dx + (dx - bw) / 2, zonder = d.sessies - d.bril;
+    const tipTxt = esc(`${d.dag}<br>${d.sessies} sessies · ${d.bezoekers} bezoekers<br>${d.bril} in de bril`);
+    if (d.bril) s += `<rect x="${x}" y="${y(d.bril)}" width="${bw}" height="${y(0) - y(d.bril)}" fill="var(--series-1)" rx="2"/>`;
+    if (zonder) s += `<rect x="${x}" y="${y(d.sessies)}" width="${bw}" height="${y(d.bril) - y(d.sessies) - (d.bril ? 2 : 0)}" fill="var(--series-2)" rx="2"/>`;
+    s += `<rect x="${l + i * dx}" y="${t}" width="${dx}" height="${H - t - b}" fill="transparent" data-tip="${tipTxt}"/>`;
+    if (data.length <= 14 || i % Math.ceil(data.length / 10) === 0) s += `<text x="${x + bw / 2}" y="${H - 6}" text-anchor="middle">${d.dag.slice(5).replace("-", "/")}</text>`;
+  });
+  el.innerHTML = s + "</svg>";
+}
+const fpsKlas = v => v == null ? "" : v >= 70 ? "goed" : v >= 60 ? "matig" : "slecht";
+
+async function laad() {
+  $("stand").textContent = "laden…";
+  const r = await fetch(`/kamer/dashboard/data.json?dagen=${$("dagen").value}&versie=${$("versie").value}`, { cache: "no-store" });
+  const d = await r.json(), k = d.kpi;
+  $("stand").textContent = `bijgewerkt ${wanneer(d.gemaakt)} · ververst elke minuut`;
+  const kpis = [[k.sessies, "sessies"], [k.bezoekers, "unieke bezoekers (per dag geteld)"], [pct(k.bril_pct), "zet de bril op"], [tijd(k.duur_mediaan), "mediane sessieduur"],
+    [tijd(k.duur_bril_mediaan), "mediaan in de bril"], [k.ervaringen_per_sessie ?? "–", "ervaringen per sessie"], [pct(k.mic_pct), "microfoon aan"],
+    [pct(k.toestemming_pct), "deelt spraak (van mic-aan)"], [k.uitspraken_per_mic ?? "–", "uitspraken per mic-sessie"], [pct(k.fout_pct), "sessies met een fout"]];
+  $("kpis").innerHTML = kpis.map(([v, l]) => `<div class="kpi"><b>${esc(v)}</b><span>${esc(l)}</span></div>`).join("");
+  perDag($("perdag"), d.per_dag);
+  const n0 = d.trechter[0].n || 1;
+  balken($("trechter"), d.trechter.map(s => [s.stap, s.n, `${s.stap}: ${s.n} (${Math.round(100 * s.n / n0)}%)`]), { fmt: v => `${Math.round(100 * v / n0)}%`, max: n0 });
+  tabel($("modi"), ["ervaring", "starts", "sessies", "mediane tijd", "kort (<30 s)", "uitgespeeld", "meters gelopen", "FPS (Quest)", "laagste FPS", "trage beeldjes"],
+    d.modi.map(m => [esc(m.modus), m.starts, m.sessies, tijd(m.mediaan_sec), pct(m.kort_pct), m.einde_pct == null ? "–" : pct(m.einde_pct), m.meters ?? "–",
+      `<span class="${fpsKlas(m.fps_quest)}">${m.fps_quest ?? "–"}</span>`, `<span class="${fpsKlas(m.fps_laag)}">${m.fps_laag ?? "–"}</span>`, m.traag_pct == null ? "–" : `${m.traag_pct}%`]),
+    [1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  balken($("laatst"), d.laatste_ervaring);
+  balken($("hoe"), d.hoe_verlaten);
+  balken($("apparaten"), d.apparaten);
+  tabel($("overgangen"), ["van", "naar", "keer"], d.overgangen.map(o => [esc(o.van), esc(o.naar), o.n]), [2]);
+  tabel($("spel"), ["ervaring", "moment", "keer"], d.spel.map(o => [esc(o.ervaring), esc(o.wat), o.n]), [2]);
+  tabel($("uitspraken"), ["wanneer", "ervaring", "sec", "wat er gezegd werd"], d.uitspraken.map(u => [wanneer(u.ts), esc(u.modus) + (u.versie === "lab" ? ' <span class="tag">lab</span>' : ""), u.sec ?? "", esc(u.tekst)]), [2]);
+  balken($("woorden"), d.woorden.slice(0, 25));
+  tabel($("roepen"), ["wanneer", "gezegd", "in de put", "stemmen"], d.roepen.map(u => [wanneer(u.ts), esc(u.tekst), esc(u.woord ?? ""), u.stemmen ?? ""]), [3]);
+  balken($("menu"), d.menu);
+  tabel($("fouten"), ["fout", "keer"], d.fouten.map(([f, n]) => [`<code>${esc(f)}</code>`, n]), [1]);
+  tabel($("sessies"), ["wanneer", "apparaat", "duur", "bril", "mic", "ervaringen"], d.sessies.map(s => [wanneer(s.ts) + (s.versie === "lab" ? ' <span class="tag">lab</span>' : ""), esc(s.apparaat), tijd(s.duur), s.bril ? "ja" : "", s.mic ? "ja" : "", esc(s.modi.join(" → "))]), [2]);
+}
+$("dagen").onchange = $("versie").onchange = laad;
+laad(); setInterval(laad, 60000);
+</script>
+</body>
+</html>

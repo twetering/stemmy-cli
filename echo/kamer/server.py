@@ -25,6 +25,7 @@ op schijf, dus een woord dat al eens geroepen is komt meteen terug.
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import json
 import secrets
@@ -43,7 +44,7 @@ from zoneinfo import ZoneInfo
 
 import requests
 
-from . import gehoord, knip
+from . import gehoord, knip, meten, oor, stemleen
 from .vlag import LR
 
 HERE = Path(__file__).resolve().parent
@@ -73,7 +74,7 @@ _roepen_lock = threading.Lock()
 # de VR-versie: statische bestanden in vr/, en één pakket met alle stemmen (ook offline te gebruiken)
 VR = HERE / "vr"
 VR_SOORTEN = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".json": "application/json",
-              ".css": "text/css; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".webmanifest": "application/manifest+json"}
+              ".css": "text/css; charset=utf-8", ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp", ".webmanifest": "application/manifest+json", ".ttf": "font/ttf", ".mp3": "audio/mpeg"}
 _pakket: dict = {"t": 0.0, "data": b""}
 _pakket_lock = threading.Lock()
 
@@ -110,6 +111,10 @@ class Teller:
 _tellers = {naam: Teller(**g) for naam, g in LIMIETEN.items()}
 _nieuw = Teller(per_uur=NIEUW_PER_UUR)
 _sleutels_alle = Teller(per_uur=SLEUTELS_PER_UUR)
+_coach_dag = Teller(per_uur=60)                 # de stemcoach: hooguit 60 beurten per uur voor iedereen samen (± $0,20)
+_meet_ip = Teller(per_min=30)                   # speltest-metingen: hooguit 30 pakketjes per minuut per bezoeker
+_dash_fout = Teller(per_min=8)                  # dashboard: niet eindeloos wachtwoorden proberen
+_leen_alle = Teller(per_uur=10)                 # leen je stem (ElevenLabs stem-naar-stem): hooguit 10 beurten per uur, samen
 _vraag = ThreadPoolExecutor(8)   # zoekvragen; gehoord.Poort bepaalt hoeveel er echt tegelijk gaan
 
 
@@ -301,6 +306,7 @@ ZINNEN = knip.DATA / "zinnen.json"          # zie zinnen.py: hele zinnen per soo
 VLAG = knip.DATA / "vlag.json"              # zie vlag.py: woordparen, zinnen van links en rechts
 TUSSEN = knip.DATA / "tussen.json"          # zie tussen.py: wat de voorzitter zegt als je afdwaalt
 GEVOEL = knip.DATA / "vr_gevoel.json"      # zie vr_gevoel.py: hoe iets gezegd is, per uitspraak
+SPEL = knip.DATA / "spel.json"              # zie spel.py: de drie spelen (ontwijken, de aanzet, na de zomer) en partijwoorden
 POLEN = ["kwaad", "grof", "spot", "grappig", "geraakt", "plechtig", "ontwijkend", "stellig"]
 TAFEL = HERE.parent / "tafel"                # De Tafel: de podcast-versie (pakket en clips gebouwd op de Mac)
 
@@ -315,7 +321,7 @@ def vr_pakket() -> bytes:
     with _pakket_lock:
         if not vp.BASIS.exists() or time.time() - vp.BASIS.stat().st_mtime > 3600:
             vp.basis()
-        bronnen = [vp.BASIS, vp.RUIMTE, GEVOEL, HERE / "probeer.txt", ZINNEN, VLAG, TUSSEN]
+        bronnen = [vp.BASIS, vp.RUIMTE, GEVOEL, HERE / "probeer.txt", ZINNEN, VLAG, TUSSEN, SPEL]
         t = max(p.stat().st_mtime for p in bronnen if p.exists())
         if _pakket["data"] and t <= _pakket["t"] and len(_voorzitter) == len(VOORZITTER):
             return _pakket["data"]
@@ -353,10 +359,17 @@ def vr_pakket() -> bytes:
             voorbeelden.append(dict(woord=w, totaal=totaal, stemmen=per_woord[w.lower()][:N_STEMMEN + RESERVE]))
         vz = {k: dict(woord=v["woord"], stemmen=[s["id"] for s in v["stemmen"] if s["id"] in stemmen])
               for k, v in _voorzitter.items()}
+        spel = json.loads(SPEL.read_text()) if SPEL.exists() else None
+        if spel:          # alleen wat de spelen nodig hebben; deze clips zijn geen sterren in het archief
+            houd = ("zin", "tekst", "spreker", "partij", "wie", "titel", "moment", "link", "duur", "groep", "aanzet", "vanaf",
+                    "formule", "niveau", "woord", "maanden", "label", "w0", "w1")
+            spel = dict(items={i: {k: v for k, v in it.items() if k in houd} for i, it in spel["items"].items()},
+                        groepen=spel["groepen"], aanzetten=spel["aanzetten"], school=spel["school"])
         _pakket.update(t=t, data=json.dumps(dict(versie=int(t), voorbeelden=voorbeelden, voorzitter=vz,
                                                  stemmen=stemmen, ruimte=ruimte, zinsoorten=zinnen["soorten"], vz=ingrijpen,
                                                  vlag=dict(paren=vlag["paren"]), lr=LR,
-                                                 polen=POLEN, gevoel={k: v for k, v in gevoel.items() if k in stemmen}), ensure_ascii=False).encode())
+                                                 polen=POLEN, gevoel={k: v for k, v in gevoel.items() if k in stemmen}, spel=spel),
+                                            ensure_ascii=False).encode())
         return _pakket["data"]
 
 
@@ -453,8 +466,105 @@ class H(BaseHTTPRequestHandler):
             return xff.split(",")[-1].strip()
         return self.client_address[0]
 
+    def _coach(self, u):
+        q = parse_qs(u.query)
+        ref, formule = (q.get("ref") or [""])[0], (q.get("formule") or [""])[0][:120]
+        soort = (q.get("soort") or [""])[0]
+        lengte = int(self.headers.get("Content-Length") or 0)
+        eigen = self._lees(lengte, 2_000_000)          # altijd eerst lezen: anders blijft de opname in de verbinding hangen
+        if not os.environ.get("OPENAI_API_KEY"):
+            return self._send(503, {"fout": "geen coach"})
+        if not re.fullmatch(r"[0-9a-f]{16}", ref) or not 0 < lengte <= 2_000_000 or not self._eigen_pagina():
+            return self._send(400, {"fout": "onbekende formule"})
+        mp3 = knip.CLIPS / f"{ref}.mp3"
+        if not mp3.exists() or self._te_vaak("upload") or not _coach_dag.mag(time.strftime("%Y%m%d")):
+            return self._send(429, {"fout": "de coach is even met pauze"})
+        inhoud = [{"type": "input_audio", "audio_url": "data:audio/mpeg;base64," + base64.b64encode(mp3.read_bytes()).decode()},
+                  {"type": "input_audio", "audio_url": "data:audio/wav;base64," + base64.b64encode(eigen).decode()},
+                  {"type": "input_text", "text": (
+                      f"Clip 1 begint met een Tweede Kamerlid dat een interruptie inzet met: '{formule}…' (en dan afmaakt). "
+                      f"Clip 2 is een speler die dezelfde aanzet '{formule}…' uitspreekt, zodat de zaal hem kan afmaken. "
+                      "Je bent een debatcoach, warm maar eerlijk. Beoordeel alleen de aanzet in clip 2: klinkt hij stellig, "
+                      "met adem en nadruk, in een tempo waarop de zaal luistert, als iemand die het woord neemt? "
+                      "Antwoord alleen met JSON: {\"score\": 0-100, \"tip\": \"één tip in hooguit 12 Nederlandse woorden, tegen de speler (je/jij)\"}.")
+                   if soort == "aanzet" else (
+                      f"Clip 1 is een Tweede Kamerlid dat zegt: '{formule}'. Clip 2 is iemand die dat zo precies mogelijk nadoet "
+                      "(zelfde woorden, melodie, tempo, nadruk; niet de stem zelf). Je bent een dictiecoach, warm maar eerlijk. "
+                      "Antwoord alleen met JSON: {\"score\": 0-100, \"tip\": \"één tip in hooguit 16 Nederlandse woorden\"}.")}]
+        try:
+            r = requests.post("https://api.openai.com/v1/responses", headers={"Authorization": f"Bearer {os.environ['OPENAI_API_KEY']}"},
+                              json={"model": "gpt-6.3-astra", "input": [{"role": "user", "content": inhoud}],
+                                    "reasoning": {"effort": "low"}, "max_output_tokens": 300}, timeout=40)
+            j = r.json()
+            uit = "".join(c.get("text", "") for o in j.get("output", []) if o.get("type") == "message" for c in o.get("content", []))
+            m = re.search(r"\{.*\}", uit, re.S)
+            d = json.loads(m[0]) if m else {}
+            return self._send(200, {"score": int(d.get("score", 0)), "tip": str(d.get("tip", ""))[:160]})
+        except Exception as e:
+            return self._send(502, {"fout": f"coach: {e}"[:160]})
+
+    def _lees(self, lengte: int, max_: int) -> bytes:
+        if 0 < lengte <= max_:
+            return self.rfile.read(lengte)
+        if lengte:
+            self.close_connection = True
+        return b""
+
+    def _leen(self):
+        lengte = int(self.headers.get("Content-Length") or 0)
+        opname = self._lees(lengte, 400_000)              # ± 12 s op 16 kHz: genoeg voor één zin
+        if not os.environ.get("ELEVENLABS_API_KEY"):
+            return self._send(503, {"fout": "geen stemmen"})
+        if not 0 < lengte <= 400_000 or not self._eigen_pagina():
+            return self._send(400, {"fout": "die opname past niet"})
+        if self._te_vaak("upload") or not _leen_alle.mag("alle"):
+            return self._send(429, {"fout": "de stemmen zijn even op"})
+        try:
+            return self._send(200, stemleen.leen(opname))
+        except Exception as e:
+            return self._send(502, {"fout": f"leen: {e}"[:160]})
+
     def _te_vaak(self, soort: str = "roep") -> bool:
         return not _tellers[soort].mag(self._ip())
+
+    def _oor(self, pad: str):
+        body = self._lees(int(self.headers.get("Content-Length") or 0), 200_000)
+        if not self._uit_lab() or not self._eigen_pagina():
+            return self._send(403, {"fout": "alleen in de speeltuin"})
+        if not oor.beschikbaar():
+            return self._send(503, {"fout": "geen eigen oor geïnstalleerd"})
+        try:
+            if pad == "/kamer/oor/begin":
+                return self._send(200, {"id": oor.begin()})
+            m = re.fullmatch(r"/kamer/oor/([0-9a-f]{16})(/einde)?", pad)
+            if not m:
+                return self._send(404, {})
+            if m.group(2):
+                return self._send(200, {"tekst": oor.einde(m.group(1))})
+            return self._send(200, oor.stuk(m.group(1), body))
+        except KeyError:
+            return self._send(410, {"fout": "die stroom is er niet meer"})
+        except Exception as e:
+            return self._send(503, {"fout": f"oor: {e}"[:160]})
+
+    def _dashboard_mag(self) -> bool:
+        ww = os.environ.get("KAMER_DASHBOARD", "")
+        kop = self.headers.get("Authorization", "")
+        if sum(1 for t in _dash_fout.log[self._ip()] if time.time() - t < 60) >= 8:     # te vaak fout: even niet
+            return False
+        if not ww or not kop.startswith("Basic "):
+            return False
+        try:
+            gegeven = base64.b64decode(kop[6:]).decode().split(":", 1)[-1]
+        except Exception:
+            return False
+        if secrets.compare_digest(gegeven.encode(), ww.encode()):
+            return True
+        _dash_fout.mag(self._ip())
+        return False
+
+    def _uit_lab(self) -> bool:
+        return urlparse(self.headers.get("Referer") or "").path.startswith("/kamer/lab/") or not self.publiek
 
     def _eigen_pagina(self) -> bool:
         """Alleen verzoeken vanaf de eigen pagina (geen andere sites die sleutels komen halen)."""
@@ -464,8 +574,8 @@ class H(BaseHTTPRequestHandler):
         bron = self.headers.get("Origin") or self.headers.get("Referer") or ""
         return urlparse(bron).netloc == host
 
-    def _roep(self, woord: str, bron: str = "typ", ruw: str = "", ui: str = ""):
-        ruw = ruw or woord
+    def _roep(self, woord: str, bron: str = "typ", ruw: str = "", ui: str = "", bewaar_woord: bool = True):
+        ruw = ruw or (woord if bewaar_woord else "")
         woord = schoon(woord)
         if not woord:
             return self._send(400, {"fout": "geen woord"})
@@ -481,7 +591,7 @@ class H(BaseHTTPRequestHandler):
             return self._send(429, {"fout": "de put is even vol; roep zo nog eens", "vol": True})
         except Exception as e:
             return self._send(502, {"fout": str(e)[:200]})
-        bewaar(self._ip(), bron, ruw, ui, r)
+        bewaar(self._ip(), bron, ruw, ui, r if bewaar_woord else {**r, "woord": None})
         return self._send(200, r)
 
     def do_GET(self):
@@ -512,7 +622,9 @@ class H(BaseHTTPRequestHandler):
             if q.get("gesproken"):
                 w, bron = wat_je_riep(w), "stem"
                 print(f"  gesproken: {schoon(ruw)!r} → {schoon(w)!r}", flush=True)
-            return self._roep(w, bron, ruw, q.get("ui", ""))
+            if q.get("ui") == "vr" and q.get("ok") != "1":      # geen vinkje: wel tellen, niet wat je zei
+                ruw = ""
+            return self._roep(w, bron, ruw, q.get("ui", ""), bewaar_woord=not (q.get("ui") == "vr" and q.get("ok") != "1"))
         if p == "/kamer/voorzitter":
             return self._send(200, _voorzitter, extra={"Cache-Control": "max-age=300"})
         if p == "/kamer/vr/pakket.json":
@@ -520,6 +632,23 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, vr_pakket(), extra={"Cache-Control": "no-cache"})
             except Exception as e:
                 return self._send(502, {"fout": f"geen pakket: {e}"[:200]})
+        if p in ("/kamer/dashboard", "/kamer/dashboard/data.json"):     # speltest-dashboard, achter een wachtwoord
+            if not self._dashboard_mag():
+                return self._send(401, b"wachtwoord nodig", "text/plain; charset=utf-8",
+                                  {"WWW-Authenticate": 'Basic realm="Echokamer speltest", charset="UTF-8"', "Cache-Control": "no-store"})
+            if p.endswith(".json"):
+                dagen = int(q.get("dagen", "30")) if q.get("dagen", "30").isdigit() else 30
+                versie = q.get("versie") if q.get("versie") in ("lab", "publiek") else "alle"
+                return self._send(200, meten.samenvatting(dagen, versie), extra={"Cache-Control": "no-store"})
+            return self._send(200, (HERE / "dashboard.html").read_bytes(), "text/html; charset=utf-8",
+                              {"Cache-Control": "no-store", "X-Robots-Tag": "noindex"})
+        if u.path in ("/lab", "/lab/", "/kamer/lab", "/speeltuin"):     # de speeltuin: dezelfde code, met alle experimenten
+            return self._send(302, b"", "text/plain", {"Location": "/kamer/lab/"})
+        if u.path in ("/kamer/lab/", "/kamer/lab/sw.js"):
+            p = "/kamer/vr/" + ("index.html" if u.path.endswith("/") else "sw.js")
+        if u.path in ("/kamer/lab/oor", "/kamer/lab/oor/"):      # oortest: wat verstaat het eigen oor, en wat matcht
+            return self._send(200, (VR / "oortest.html").read_bytes(), "text/html; charset=utf-8",
+                              {"Cache-Control": "no-cache", "X-Robots-Tag": "noindex"})
         if u.path in ("/vr", "/vr/", "/kamer/vr"):          # met slash: dan valt de pagina onder de service worker
             return self._send(302, b"", "text/plain", {"Location": "/kamer/vr/"})
         if u.path == "/kamer/vr/":
@@ -545,6 +674,16 @@ class H(BaseHTTPRequestHandler):
         if re.fullmatch(r"/tafel/clip/t\d+", p):
             f = TAFEL / "data" / "clips" / f"{p.rsplit('/', 1)[1]}.mp3"
             return self._send(200, f.read_bytes(), "audio/mpeg", {"Cache-Control": "max-age=31536000"}) if f.exists() else self._send(404, {})
+        if u.path in ("/studie", "/studie/", "/kamer/studie"):
+            return self._send(302, b"", "text/plain", {"Location": "/kamer/studie/"})
+        if u.path == "/kamer/studie/":
+            return self._send(200, (HERE / "studie" / "index.html").read_bytes(), "text/html; charset=utf-8", {"Cache-Control": "no-cache"})
+        if p == "/kamer/studie/trend.json":
+            f = knip.DATA / "studie" / "trend.json"
+            return self._send(200, f.read_bytes(), "application/json", {"Cache-Control": "no-cache"}) if f.exists() else self._send(404, {})
+        if re.fullmatch(r"/kamer/studie/clip/[a-z0-9_]{2,40}", p):
+            f = knip.DATA / "studie" / f"{p.rsplit('/', 1)[1]}.mp3"
+            return self._send(200, f.read_bytes(), "audio/mpeg", {"Cache-Control": "max-age=86400"}) if f.exists() else self._send(404, {})
         if u.path in ("/vlag", "/vlag/", "/kamer/vlag"):
             return self._send(302, b"", "text/plain", {"Location": "/kamer/vlag/"})
         if u.path == "/kamer/vlag/":
@@ -596,6 +735,24 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, {"token": sleutel_live()})
             except Exception as e:      # de browser neemt dan zelf op en stuurt het naar /kamer/verstaan
                 return self._send(503, {"fout": f"geen sleutel: {e}"[:160], "lokaal": True})
+        if pad.startswith("/kamer/oor"):       # eigen oor: live verstaan op deze server (oor.py), alleen speeltuin
+            return self._oor(pad)
+        if pad == "/kamer/meet":             # speltest: anonieme gebeurtenissen (meten.py)
+            body = self._lees(int(self.headers.get("Content-Length") or 0), 64_000)
+            if not body or not self._eigen_pagina() or not _meet_ip.mag(self._ip()):
+                return self._send(204, b"", "text/plain")
+            try:
+                meten.opslaan(body, self._ip())
+            except Exception:
+                pass
+            return self._send(204, b"", "text/plain")
+        if pad in ("/kamer/coach", "/kamer/leen") and not self._uit_lab():     # experimenten: alleen vanuit de speeltuin
+            self._lees(int(self.headers.get("Content-Length") or 0), 2_000_000)
+            return self._send(403, {"fout": "alleen in de speeltuin"})
+        if pad == "/kamer/coach":            # Kamerpraatschool: de stemcoach (GPT-6.3 Astra), alleen als er een sleutel is
+            return self._coach(u)
+        if pad == "/kamer/leen":             # leen je stem: vier stemmen zeggen jouw zin na (stemleen.py)
+            return self._leen()
         if pad not in ("/kamer/roep", "/kamer/verstaan"):
             return self._send(404, {})
         lengte = int(self.headers.get("Content-Length") or 0)
@@ -653,7 +810,9 @@ def main():
         threading.Thread(target=voorzitter, daemon=True).start()
     if a.warm and a.warm.is_file() and gehoord.ingelogd():
         threading.Thread(target=voorverwarmen, args=(a.warm,), daemon=True).start()
+    oor.warm()
     H.publiek = a.publiek
+
     # publiek: achter Caddy/nginx of een tunnel, dus alleen localhost
     ThreadingHTTPServer(("127.0.0.1" if a.publiek else "0.0.0.0", a.port), H).serve_forever()
 
