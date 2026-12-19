@@ -1,4 +1,4 @@
-// DE RODE DRAAD (speeltuin) — de reis als één politieke loopbaan, in vier hoofdstukken:
+// DE RODE DRAAD — de reis als één politieke loopbaan, in vier hoofdstukken:
 //   Luisteren (je eerste dag)  ·  Spreken (je maidenspeech)  ·  Ontwijken (bewindspersoon)  ·  Herbeleven (wat overblijft)
 //
 // Twee stemmen, elk met een eigen plek, zodat je nooit hoeft te raden waar een stem vandaan komt:
@@ -9,7 +9,7 @@
 //
 // Spelregels: elke zin klinkt één keer per apparaat; nooit terwijl jij praat; nooit twee stemmen tegelijk;
 // tussen twee gedachten minstens twaalf seconden. Uit te zetten in het menu (en de reis opnieuw beginnen).
-// Los te halen: app.js laadt dit alleen in de speeltuin; zonder dit bestand werkt alles zoals het was.
+// Los te halen: zonder dit bestand (of zonder verteller.py op de server) werkt alles zoals het was.
 import { V, speel, wacht, klok, hoofd, puls, klank } from "/kamer/vr/kern.js";
 import * as kern from "/kamer/vr/kern.js";
 

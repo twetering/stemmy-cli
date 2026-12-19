@@ -1454,9 +1454,9 @@ const MODI = { katheder: K, archief: A, gehoor: G, ontwijk: SP.ontwijk, aanzet: 
 // speeltuin: AANSCHUIVEN (de talkshowtafel) staat in een eigen bestand; weg = de tegel verdwijnt, de rest werkt door
 if (kern.LAB) import("/kamer/vr/aanschuif.js").then(x => { MODI.talkshow = x.maakAanschuiven(DEEL); window.ek && (window.ek.T = MODI.talkshow); })
   .catch(() => document.querySelector('[data-modus="talkshow"]')?.remove());
-// speeltuin: DE RODE DRAAD (de voorlichter die belt, je binnenstem) staat ook los; weg = alles zoals het was
+// DE RODE DRAAD (de voorlichter die belt, je binnenstem) staat los; weg = alles zoals het was
 let VT = null;
-if (kern.LAB) import("/kamer/vr/verteller.js").then(x => { VT = x.maakVerteller(DEEL); VT.lobby(); window.ek && (window.ek.VT = VT); }).catch(() => {});
+import("/kamer/vr/verteller.js").then(x => { VT = x.maakVerteller(DEEL); VT.lobby(); window.ek && (window.ek.VT = VT); }).catch(() => {});
 const NAMEN = { gehoor: "LUISTEREN", katheder: "SPREKEN", archief: "HERBELEVEN", ontwijk: "ONTWIJKEN", aanzet: "AANZETTEN", zomer: "UITSTELLEN", talkshow: "AANSCHUIVEN" };
 function bouwMenu() {
   if (!modus) return;

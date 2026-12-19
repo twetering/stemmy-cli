@@ -1,5 +1,5 @@
 """
-De rode draad (speeltuin): de voorlichter die belt, en je binnenstem. Script in verteller.json.
+De rode draad: de voorlichter die belt, en je binnenstem. Script in verteller.json.
 
     python -m echo.kamer.verteller stem [--opnieuw]    # alles inspreken (Gemini TTS) → data/verteller/
 
@@ -7,7 +7,7 @@ Beller = dezelfde stem als de voorlichter in Aanschuiven (Charon), nuchter, door
 maakt vr/verteller.js). Binnen = je binnenstem, in twee kleuren: 'zacht' (Achernar) en 'laag' (Enceladus);
 je kiest in het menu welke het dichtst bij je eigen hoofd zit.
 
-Los te halen: server.py laadt dit met try/except, app.js laadt vr/verteller.js alleen in de speeltuin.
+Los te halen: server.py laadt dit met try/except; zonder clips zwijgt vr/verteller.js gewoon.
 """
 from __future__ import annotations
 

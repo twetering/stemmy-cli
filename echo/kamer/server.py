@@ -52,7 +52,7 @@ try:                     # speeltuin: Aanschuiven (talkshow.py) en Elders (bronn
     from . import bronnen as _bronnen, talkshow as _talkshow
 except Exception:
     _bronnen = _talkshow = None
-try:                     # speeltuin: de rode draad (verteller.py: de voorlichter die belt, je binnenstem)
+try:                     # de rode draad (verteller.py: de voorlichter die belt, je binnenstem)
     from . import verteller as _verteller
 except Exception:
     _verteller = None
