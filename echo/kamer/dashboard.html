@@ -23,7 +23,18 @@
   .kpi span { color:var(--text-secondary); font-size:12px; }
   .grid { display:grid; grid-template-columns:repeat(12, 1fr); gap:14px; }
   section { background:var(--surface-1); border:1px solid var(--rand); border-radius:8px; padding:18px 20px; grid-column:span 12; min-width:0; }
-  .h6 { grid-column:span 6; } .h4 { grid-column:span 4; } .h8 { grid-column:span 8; } .h12 { grid-column:span 12; }
+  .h6 { grid-column:span 6; }
+  .tekst { display:grid; grid-template-columns:200px 1fr 1fr; gap:14px; padding:14px 0; border-top:1px solid var(--rand); align-items:start; }
+  .tekst h3 { margin:0; font-size:13px; font-weight:400; } .tekst h3 small { display:block; color:var(--text-secondary); font-weight:300; margin-top:3px; }
+  .tekst textarea { width:100%; min-height:96px; resize:vertical; background:var(--surface-0); color:var(--text-primary); border:1px solid var(--rand); border-radius:6px; padding:9px 10px; font:13px/1.5 ui-monospace,Menlo,monospace; }
+  .tekst .voorbeeld { font-size:13.5px; line-height:1.55; color:#cfccc5; } .tekst .voorbeeld b { color:var(--text-primary); font-weight:500; }
+  .tekst .voorbeeld kbd { border:1px solid var(--rand); border-radius:3px; padding:0 4px; font-size:11px; }
+  .knoppen { display:flex; gap:8px; margin-top:8px; align-items:center; }
+  .knoppen button, #tekstgeschiedenis button { background:var(--surface-0); color:var(--text-primary); border:1px solid var(--rand); border-radius:6px; padding:5px 11px; font:inherit; font-size:12px; cursor:pointer; }
+  .knoppen button.hoofd { border-color:var(--goud); color:var(--goud); } .knoppen button:disabled { opacity:.35; cursor:default; }
+  .knoppen .staat { color:var(--text-secondary); font-size:12px; }
+  .aangepast { display:inline-block; font-size:10px; letter-spacing:.08em; text-transform:uppercase; color:var(--goud); border:1px solid #5a4d2e; border-radius:3px; padding:0 5px; margin-left:6px; }
+  @media (max-width:900px) { .tekst { grid-template-columns:1fr; } } .h4 { grid-column:span 4; } .h8 { grid-column:span 8; } .h12 { grid-column:span 12; }
   @media (max-width:900px) { .h6, .h4, .h8 { grid-column:span 12; } }
   h2 { font-weight:300; font-size:14px; margin:0 0 2px; }
   .uitleg { color:var(--text-secondary); font-size:12px; margin:0 0 14px; }
@@ -82,6 +93,10 @@
 
     <section class="h6"><h2>Fouten</h2><p class="uitleg">JavaScript-fouten uit de bril, gegroepeerd.</p><div id="fouten"></div></section>
     <section class="h6"><h2>Recente sessies</h2><p class="uitleg">Eén regel per bezoek.</p><div id="sessies"></div></section>
+
+    <section class="h12" id="teksten"><h2>Teksten</h2><p class="uitleg">De woorden in de lobby (startscherm en info). Opmaak: &lt;b&gt;vet&lt;/b&gt;, &lt;i&gt;, &lt;a href="…"&gt;, &lt;kbd&gt;, &lt;br&gt;; de rest valt weg. Bewaren zet het meteen live, ook in de speeltuin en de Quest-app (na herladen). Elke wijziging staat in de geschiedenis; het origineel blijft in de code.</p>
+      <div id="tekstlijst"></div>
+      <h2 style="margin-top:26px">Geschiedenis</h2><div id="tekstgeschiedenis"></div></section>
   </div>
 </main>
 <div id="tip"></div>
@@ -159,7 +174,54 @@ async function laad() {
   tabel($("fouten"), ["fout", "keer"], d.fouten.map(([f, n]) => [`<code>${esc(f)}</code>`, n]), [1]);
   tabel($("sessies"), ["wanneer", "apparaat", "duur", "bril", "mic", "ervaringen"], d.sessies.map(s => [wanneer(s.ts) + (s.versie === "lab" ? ' <span class="tag">lab</span>' : ""), esc(s.apparaat), tijd(s.duur), s.bril ? "ja" : "", s.mic ? "ja" : "", esc(s.modi.join(" → "))]), [2]);
 }
+// ---- licht CMS: de lobbyteksten (server: teksten.py) ----
+const NAMEN = { stelling: ["Stelling", "onder de titel op het startscherm"], info_titel: ["Info: kop", "bovenaan het infopaneel"],
+  info_intro: ["Info: wat is het", ""], info_ervaringen: ["Info: de ruimtes", "Spreken, Dwalen, …"], info_koptelefoon: ["Info: koptelefoon", ""],
+  info_quest: ["Info: bediening Quest", ""], info_scherm: ["Info: bediening scherm", ""], info_stem: ["Info: je stem", "privacy"],
+  info_speeltuin: ["Info: speeltuin", "alleen zichtbaar in /kamer/lab"], info_stemmen: ["Info: de stemmen", "herkomst; het aantal erachter vult de pagina zelf"] };
+let TK = null;
+async function laadTeksten() {
+  const r = await fetch("/kamer/dashboard/teksten.json", { cache: "no-store" }); if (!r.ok) return;
+  TK = await r.json();
+  $("tekstlijst").innerHTML = TK.origineel.map(o => {
+    const [naam, uitleg] = NAMEN[o.sleutel] || [o.sleutel, ""], eigen = TK.eigen[o.sleutel];
+    return `<div class="tekst" data-k="${o.sleutel}"><h3>${esc(naam)}${eigen != null ? '<span class="aangepast">aangepast</span>' : ""}<small>${esc(uitleg)}</small></h3>
+      <div><textarea spellcheck="true" lang="nl">${esc(eigen ?? o.html)}</textarea>
+      <div class="knoppen"><button class="hoofd" data-doe="bewaar" disabled>Bewaar</button><button data-doe="origineel" ${eigen == null ? "disabled" : ""}>Terug naar origineel</button><span class="staat"></span></div></div>
+      <div class="voorbeeld">${eigen ?? o.html}</div></div>`;
+  }).join("");
+  $("tekstgeschiedenis").innerHTML = TK.geschiedenis.length ? `<div class="scroll"><table><thead><tr><th>wanneer</th><th>tekst</th><th>werd</th><th></th></tr></thead><tbody>${
+    TK.geschiedenis.map((g, i) => `<tr><td>${esc(g.t.slice(5, 16).replace("T", " "))}</td><td>${esc((NAMEN[g.sleutel] || [g.sleutel])[0])}</td><td>${g.html == null ? '<span class="leeg">origineel</span>' : esc(g.html.replace(/<[^>]+>/g, "").slice(0, 120))}</td><td><button data-terug="${i}">in het veld zetten</button></td></tr>`).join("")
+  }</tbody></table></div>` : '<div class="leeg">nog niets aangepast</div>';
+}
+const schoonVoorbeeld = h => h.replace(/<(script|style|iframe)[\s\S]*?<\/\1>/gi, "").replace(/\son\w+="[^"]*"/gi, "");
+$("tekstlijst").addEventListener("input", e => {
+  const rij = e.target.closest(".tekst"); if (!rij) return;
+  rij.querySelector(".voorbeeld").innerHTML = schoonVoorbeeld(e.target.value);
+  rij.querySelector('[data-doe="bewaar"]').disabled = false; rij.querySelector(".staat").textContent = "niet bewaard";
+});
+async function bewaarTekst(k, waarde, rij) {
+  const st = rij.querySelector(".staat"); st.textContent = "bewaren…";
+  const r = await fetch("/kamer/dashboard/teksten", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ [k]: waarde }) });
+  if (!r.ok) { st.textContent = "mislukt (" + r.status + ")"; return; }
+  await laadTeksten();
+  const nu = document.querySelector(`.tekst[data-k="${k}"] .staat`); if (nu) nu.textContent = waarde == null ? "origineel staat weer live" : "live ✓";
+}
+$("tekstlijst").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return; const rij = b.closest(".tekst"), k = rij.dataset.k;
+  if (b.dataset.doe === "bewaar") bewaarTekst(k, rij.querySelector("textarea").value, rij);
+  if (b.dataset.doe === "origineel" && confirm("Terug naar de originele tekst?")) bewaarTekst(k, null, rij);
+});
+$("tekstgeschiedenis").addEventListener("click", e => {
+  const b = e.target.closest("button[data-terug]"); if (!b) return; const g = TK.geschiedenis[+b.dataset.terug];
+  const rij = document.querySelector(`.tekst[data-k="${g.sleutel}"]`); if (!rij) return;
+  const o = TK.origineel.find(x => x.sleutel === g.sleutel), ta = rij.querySelector("textarea");
+  ta.value = g.html ?? o.html; ta.dispatchEvent(new Event("input", { bubbles: true })); rij.scrollIntoView({ behavior: "smooth", block: "center" }); ta.focus();
+});
+laadTeksten();
+
 $("dagen").onchange = $("versie").onchange = laad;
+
 laad(); setInterval(laad, 60000);
 </script>
 </body>

@@ -4,6 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#040509">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="192x192" href="/kamer/vr/beeld/icoon/icoon-192.png">
+<link rel="apple-touch-icon" href="/kamer/vr/beeld/icoon/apple-180.png">
+
 <title>De Tweede Echokamer</title>
 <link rel="preload" href="/kamer/vr/lib/geist.ttf" as="font" type="font/ttf" crossorigin>
 <style>
@@ -87,7 +91,7 @@
   <h1>De Tweede Echokamer</h1>
   <p id="voor">de tweede</p>
   <canvas id="kop" aria-hidden="true"></canvas>
-  <p id="stelling">Een parlement dat zichzelf herhaalt, gebouwd uit duizenden echte fragmenten uit de Tweede Kamer. Wat jij zegt, zoekt het archief op en roept het terug, in de stemmen van Kamerleden. Zet een koptelefoon op en stap de zaal in.</p>
+  <p id="stelling" data-tekst="stelling">Een parlement dat zichzelf herhaalt, gebouwd uit duizenden echte fragmenten uit de Tweede Kamer. Wat jij zegt, zoekt het archief op en roept het terug, in de stemmen van Kamerleden. Zet een koptelefoon op en stap de zaal in.</p>
   <p id="labnaam">speeltuin · experimenten</p>
   <div id="modi">
     <button class="modus" data-modus="katheder" style="background-image:url(/kamer/vr/beeld/spreken.jpg)"><span>Spreken</span></button>
@@ -109,17 +113,17 @@
 </div>
 <div id="hulp" hidden>
   <div>
-    <h2>De Tweede Echokamer</h2>
-    <p>Een echokamer is een ruimte waarin je vooral terughoort wat je zelf al dacht. Deze is gebouwd uit duizenden echte fragmenten uit de plenaire zaal van de Tweede Kamer: wat jij zegt, zoekt het archief op en roept het terug, met de stemmen van Kamerleden. Je hoort hoe een parlement klinkt dat zichzelf herhaalt, en hoe snel jouw stem daarin meeklinkt.</p>
-    <p><b>Spreken</b> Je staat achter het spreekgestoelte. Wat je zegt, komt uit de bankjes terug. <b>Dwalen</b> Loop door een wolk van uitspraken, geordend op onderwerp, soort zin of fractie. <b>Luisteren</b> Iedereen praat door elkaar. Vind die ene stem, of hoor je of iets van links of van rechts komt? <b>Ontwijken</b> Vragen vliegen op je af. Ontwijk ze met je lijf en met de zinnen waarmee ministers het altijd doen.</p>
-    <p><b>Zet een koptelefoon op.</b> De stemmen komen uit de zaal om je heen: links, rechts, achter je, ver weg. Op speakers is het een kakofonie; met een koptelefoon hoor je waar iemand zit.</p>
-    <p><b>In de Quest</b> · trigger: kiezen · knijpen: vastpakken · A of X ingedrukt: spreken · B of Y: menu · linkerstick: lopen · rechterstick: draaien. Bij je controllers verschijnen steeds even de knoppen die je nodig hebt.</p>
-    <p><b>Op een scherm</b> · slepen: rondkijken · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>: lopen · klikken: kiezen · <kbd>spatie</kbd>: spreken · <kbd>M</kbd>: menu · <kbd>Esc</kbd>: terug.</p>
+    <h2 data-tekst="info_titel">De Tweede Echokamer</h2>
+    <p data-tekst="info_intro">Een echokamer is een ruimte waarin je vooral terughoort wat je zelf al dacht. Deze is gebouwd uit duizenden echte fragmenten uit de plenaire zaal van de Tweede Kamer: wat jij zegt, zoekt het archief op en roept het terug, met de stemmen van Kamerleden. Je hoort hoe een parlement klinkt dat zichzelf herhaalt, en hoe snel jouw stem daarin meeklinkt.</p>
+    <p data-tekst="info_ervaringen"><b>Spreken</b> Je staat achter het spreekgestoelte. Wat je zegt, komt uit de bankjes terug. <b>Dwalen</b> Loop door een wolk van uitspraken, geordend op onderwerp, soort zin of fractie. <b>Luisteren</b> Iedereen praat door elkaar. Vind die ene stem, of hoor je of iets van links of van rechts komt? <b>Ontwijken</b> Vragen vliegen op je af. Ontwijk ze met je lijf en met de zinnen waarmee ministers het altijd doen.</p>
+    <p data-tekst="info_koptelefoon"><b>Zet een koptelefoon op.</b> De stemmen komen uit de zaal om je heen: links, rechts, achter je, ver weg. Op speakers is het een kakofonie; met een koptelefoon hoor je waar iemand zit.</p>
+    <p data-tekst="info_quest"><b>In de Quest</b> · trigger: kiezen · knijpen: vastpakken · A of X ingedrukt: spreken · B of Y: menu · linkerstick: lopen · rechterstick: draaien. Bij je controllers verschijnen steeds even de knoppen die je nodig hebt.</p>
+    <p data-tekst="info_scherm"><b>Op een scherm</b> · slepen: rondkijken · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>: lopen · klikken: kiezen · <kbd>spatie</kbd>: spreken · <kbd>M</kbd>: menu · <kbd>Esc</kbd>: terug.</p>
     <p id="micuitleg"></p>
-    <p><b>Je stem</b> · Zonder microfoon werkt alles, met microfoon doe je mee. Wat je zegt, verstaat de Echokamer op haar eigen server, terwijl je praat. Daar wordt het meteen weer weggegooid: je stem gaat naar geen enkel ander bedrijf en wordt nergens bewaard. Alleen de woorden die het oor verstond, gebruikt de Echokamer om in het archief te zoeken. Die tekst bewaren we alleen als je het vinkje aanzet. Verder tellen we anoniem wat er gebeurt, zoals welke ruimte je kiest, hoe lang, en of het oor je verstond, zonder cookies.</p>
-    <p class="alleenlab"><b>In de speeltuin</b> gaat dat niet altijd zo. <b>Leen je stem</b> (bij Spreken) stuurt één korte opname naar ElevenLabs: vier stemmen in de zaal zeggen jouw zin na, in jouw tempo maar in hun eigen klank. Het zijn bestaande ElevenLabs-stemmen; echte Kamerleden worden nooit nagemaakt. De <b>coach</b> bij Aanzetten stuurt je opname naar OpenAI voor een tip. En wie het verstaan-vinkje uitzet, verstaat via ElevenLabs.</p>
+    <p data-tekst="info_stem"><b>Je stem</b> · Zonder microfoon werkt alles, met microfoon doe je mee. Wat je zegt, verstaat de Echokamer op haar eigen server, terwijl je praat. Daar wordt het meteen weer weggegooid: je stem gaat naar geen enkel ander bedrijf en wordt nergens bewaard. Alleen de woorden die het oor verstond, gebruikt de Echokamer om in het archief te zoeken. Die tekst bewaren we alleen als je het vinkje aanzet. Verder tellen we anoniem wat er gebeurt, zoals welke ruimte je kiest, hoe lang, en of het oor je verstond, zonder cookies.</p>
+    <p class="alleenlab" data-tekst="info_speeltuin"><b>In de speeltuin</b> gaat dat niet altijd zo. <b>Leen je stem</b> (bij Spreken) stuurt één korte opname naar ElevenLabs: vier stemmen in de zaal zeggen jouw zin na, in jouw tempo maar in hun eigen klank. Het zijn bestaande ElevenLabs-stemmen; echte Kamerleden worden nooit nagemaakt. De <b>coach</b> bij Aanzetten stuurt je opname naar OpenAI voor een tip. En wie het verstaan-vinkje uitzet, verstaat via ElevenLabs.</p>
 
-    <p><b>De stemmen</b> zijn allemaal echt: Debat Direct, via gehoord.de, automatisch getranscribeerd en geknipt. Niets is nagemaakt of ingesproken. <span id="stand">laden…</span></p>
+    <p><span data-tekst="info_stemmen"><b>De stemmen</b> zijn allemaal echt: Debat Direct, via gehoord.de, automatisch getranscribeerd en geknipt. Niets is nagemaakt of ingesproken.</span> <span id="stand">laden…</span></p>
     <p><a href="/web">webversie</a> · <a href="/tafel/">De Tafel</a> · <a href="/kamer/lab/" class="nietlab">speeltuin (experimenten)</a><a href="/kamer/vr/" class="alleenlab">publieke versie</a></p>
   </div>
 </div>

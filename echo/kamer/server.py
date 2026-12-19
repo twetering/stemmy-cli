@@ -44,7 +44,8 @@ from zoneinfo import ZoneInfo
 
 import requests
 
-from . import gehoord, knip, meten, oor, stemleen
+from . import gehoord, knip, meten, oor, stemleen, teksten
+
 from .vlag import LR
 
 HERE = Path(__file__).resolve().parent
@@ -644,10 +645,13 @@ class H(BaseHTTPRequestHandler):
                 return self._send(200, vr_pakket(), extra={"Cache-Control": "no-cache"})
             except Exception as e:
                 return self._send(502, {"fout": f"geen pakket: {e}"[:200]})
-        if p in ("/kamer/dashboard", "/kamer/dashboard/data.json"):     # speltest-dashboard, achter een wachtwoord
+        if p in ("/kamer/dashboard", "/kamer/dashboard/data.json", "/kamer/dashboard/teksten.json"):     # speltest-dashboard, achter een wachtwoord
             if not self._dashboard_mag():
                 return self._send(401, b"wachtwoord nodig", "text/plain; charset=utf-8",
                                   {"WWW-Authenticate": 'Basic realm="Echokamer speltest", charset="UTF-8"', "Cache-Control": "no-store"})
+            if p.endswith("teksten.json"):                 # licht CMS: de lobbyteksten (teksten.py)
+                return self._send(200, {"origineel": teksten.origineel((VR / "index.html").read_text()), "eigen": teksten.lees(),
+                                        "geschiedenis": teksten.geschiedenis()}, extra={"Cache-Control": "no-store"})
             if p.endswith(".json"):
                 dagen = int(q.get("dagen", "30")) if q.get("dagen", "30").isdigit() else 30
                 versie = q.get("versie") if q.get("versie") in ("lab", "publiek") else "alle"
@@ -657,7 +661,18 @@ class H(BaseHTTPRequestHandler):
                               {"Cache-Control": "no-store", "X-Robots-Tag": "noindex"})
         if u.path in ("/lab", "/lab/", "/kamer/lab", "/speeltuin"):     # de speeltuin: dezelfde code, met alle experimenten
             return self._send(302, b"", "text/plain", {"Location": "/kamer/lab/"})
+        if u.path in ("/kamer/vr/manifest.webmanifest", "/kamer/lab/manifest.webmanifest"):   # installeren als app (Quest, telefoon)
+            lab = u.path.startswith("/kamer/lab/")
+            ic = [{"src": f"/kamer/vr/beeld/icoon/{n}-{px}.png", "sizes": f"{px}x{px}", "type": "image/png", "purpose": doel}
+                  for n, doel in (("icoon", "any"), ("icoon-maskeer", "maskable")) for px in (192, 512)]
+            m = {"name": "De Tweede Echokamer" + (" · speeltuin" if lab else ""), "short_name": "Echokamer" + (" lab" if lab else ""),
+                 "id": "/kamer/lab/" if lab else "/kamer/vr/", "start_url": "/kamer/lab/" if lab else "/kamer/vr/",
+                 "scope": "/kamer/lab/" if lab else "/kamer/vr/", "display": "fullscreen", "display_override": ["fullscreen", "standalone"],
+                 "background_color": "#040509", "theme_color": "#040509", "lang": "nl", "icons": ic,
+                 "description": "Een parlement dat zichzelf herhaalt, gebouwd uit duizenden echte fragmenten uit de Tweede Kamer."}
+            return self._send(200, json.dumps(m, ensure_ascii=False).encode(), "application/manifest+json", {"Cache-Control": "no-cache"})
         if u.path in ("/kamer/lab/", "/kamer/lab/sw.js"):
+
             p = "/kamer/vr/" + ("index.html" if u.path.endswith("/") else "sw.js")
         if u.path in ("/kamer/lab/oor", "/kamer/lab/oor/"):      # oortest: wat verstaat het eigen oor, en wat matcht
             return self._send(200, (VR / "oortest.html").read_bytes(), "text/html; charset=utf-8",
@@ -672,7 +687,8 @@ class H(BaseHTTPRequestHandler):
             if re.fullmatch(r"[a-z0-9_./-]+", rel) and VR.resolve() in bestand.parents and bestand.is_file() \
                     and bestand.suffix in VR_SOORTEN:
                 cache = "no-cache" if bestand.suffix in (".html", ".js") and "lib/" not in rel else "max-age=86400"
-                return self._send(200, bestand.read_bytes(), VR_SOORTEN[bestand.suffix], {"Cache-Control": cache})
+                inhoud = teksten.vul_in(bestand.read_text()).encode() if rel == "index.html" else bestand.read_bytes()
+                return self._send(200, inhoud, VR_SOORTEN[bestand.suffix], {"Cache-Control": cache})
             return self._send(404, {})
         if u.path in ("/tafel", "/tafel/"):
             if u.path == "/tafel":
@@ -750,6 +766,15 @@ class H(BaseHTTPRequestHandler):
                 return self._send(503, {"fout": f"geen sleutel: {e}"[:160], "lokaal": True})
         if pad.startswith("/kamer/oor"):       # eigen oor: live verstaan op deze server (oor.py), alleen speeltuin
             return self._oor(pad)
+        if pad == "/kamer/dashboard/teksten":     # licht CMS: lobbyteksten bewaren (achter het dashboardwachtwoord)
+            body = self._lees(int(self.headers.get("Content-Length") or 0), 100_000)
+            if not self._dashboard_mag():
+                return self._send(401, {"fout": "wachtwoord nodig"})
+            try:
+                bekend = {o["sleutel"] for o in teksten.origineel((VR / "index.html").read_text())}
+                return self._send(200, {"eigen": teksten.bewaar(json.loads(body), bekend)})
+            except Exception as e:
+                return self._send(400, {"fout": str(e)[:160]})
         if pad == "/kamer/meet":             # speltest: anonieme gebeurtenissen (meten.py)
             body = self._lees(int(self.headers.get("Content-Length") or 0), 64_000)
             if not body or not self._eigen_pagina() or not _meet_ip.mag(self._ip()):
