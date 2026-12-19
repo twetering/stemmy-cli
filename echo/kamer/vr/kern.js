@@ -290,11 +290,15 @@ export class Paneel {
       const aan = i === this.hover, x = k.x, y = k.y;
       ctx.fillStyle = k.kleur ? k.kleur : aan ? "rgba(233,238,252,.10)" : k.vol ? "rgba(233,238,252,.045)" : "rgba(0,0,0,0)";
       ctx.strokeStyle = k.gekozen ? "rgba(232,200,122,.85)" : aan ? "rgba(233,238,252,.7)" : "rgba(233,238,252,.18)"; ctx.lineWidth = k.gekozen ? 3 : 2;
-      ctx.beginPath(); ctx.roundRect(x, y, k.w, k.h, Math.min(k.h / 2, 40)); ctx.fill(); ctx.stroke();
+      if (k.neon) {          // neonknop: donker glas, een gloeiende rand en letters in dezelfde kleur
+        ctx.fillStyle = k.neon.replace(/[\d.]+\)$/, aan ? ".22)" : ".09)"); ctx.strokeStyle = k.neon.replace(/[\d.]+\)$/, aan ? "1)" : ".85)");
+        ctx.lineWidth = aan ? 4 : 3; ctx.shadowColor = k.neon.replace(/[\d.]+\)$/, "1)"); ctx.shadowBlur = aan ? 26 : 16;
+      }
+      ctx.beginPath(); ctx.roundRect(x, y, k.w, k.h, Math.min(k.h / 2, 40)); ctx.fill(); ctx.stroke(); ctx.shadowBlur = 0;
       const kap = k.tekst === k.tekst.toUpperCase();          // hoofdletters ruim gespatieerd, gewone woorden niet
-      ctx.font = `${kap ? 400 : 300} ${k.grootte || 34}px ${SANS}`;
+      ctx.font = `${kap || k.neon ? 400 : 300} ${k.grootte || 34}px ${SANS}`;
       if ("letterSpacing" in ctx) ctx.letterSpacing = kap ? `${Math.round((k.grootte || 34) * .2)}px` : "0px";
-      ctx.fillStyle = k.gekozen ? "#e8c87a" : aan ? "#ffffff" : k.dim ? "#7d7a74" : "#e9e6df";
+      ctx.fillStyle = k.neon ? (aan ? "#ffffff" : k.neon.replace(/[\d.]+\)$/, "1)")) : k.gekozen ? "#e8c87a" : aan ? "#ffffff" : k.dim ? "#7d7a74" : "#e9e6df";
       const r = regelsVan(ctx, k.tekst, k.w - 30).slice(0, 2), lh = (k.grootte || 34) * 1.15;
       r.forEach((l, j) => ctx.fillText(l, x + k.w / 2, y + k.h / 2 + 2 + (j - (r.length - 1) / 2) * lh));
       if (k.onder) { ctx.font = `300 22px ${SANS}`; if ("letterSpacing" in ctx) ctx.letterSpacing = "1px"; ctx.fillStyle = "#7d7a74"; ctx.fillText(k.onder, x + k.w / 2, y + k.h - 18); }

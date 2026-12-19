@@ -109,9 +109,9 @@ export function maakSpelen(X) {
     { id: "al", zeg: "zoals ik al zei", kort: "zoals ik al zei", test: /zoals ik|al gezegd|al beantwoord|heb ik al|al aangegeven/, uitleg: "terug naar wie hem stelde" },
     { id: "nietover", zeg: "daar ga ik niet over", kort: "niet over", test: /niet over|niet aan mij|aan de kamer/, uitleg: "door naar een collega" },
   ];
-  // Kleur bekennen (gevorderden, idee van Thomas): elke vraag heeft de kleur van de formule die hem ontwijkt.
-  // Dezelfde dooddoener steeds herhalen werkt dan niet meer: je moet luisteren, kijken en de passende zin kiezen.
-  const KLEUR = { terug: 0x5aa8ff, vooruit: 0xf2efe6, goed: 0x4fd18b, al: 0xff8748, nietover: 0xd47cff };
+  // Kleur bekennen (idee van Thomas, nu altijd zo): elke vraag heeft de neonkleur van de formule die hem ontwijkt.
+  // Dezelfde dooddoener steeds herhalen werkt dan niet: je moet kijken en de passende zin kiezen. 'Niet vooruitlopen' (wit) past op alles.
+  const KLEUR = { terug: 0x1fd8ff, vooruit: 0xf4f6ff, goed: 0x3dff7a, al: 0xff8a1c, nietover: 0xff2fd6 };
   const GOUD = 0xe8c87a, css = (h, a) => `rgba(${h >> 16},${(h >> 8) & 255},${h & 255},${a})`;
   const KABINET = V(3.6, 1.3, 1.0);
   const tribune = { g: new THREE.Group(), mensen: [], mist: null, n: 0 };
@@ -164,8 +164,7 @@ export function maakSpelen(X) {
       X.figurenReset(true); tribune.g.visible = false; for (const t of tribune.mensen) t.m.material.opacity = 0;
       tribune.mist.geometry.attributes.position.array.fill(-999); tribune.mist.geometry.attributes.position.needsUpdate = true; tribune.n = 0;
       for (const [i, c] of collega.entries()) { c.g.position.set(2.6 + i * 1.3, .95, 1.0); c.g.lookAt(0, .95, -3); c.g.visible = true; c.m.material.opacity = .18; }
-      Object.assign(this, { fase: "intro", proj: [], wacht: [], geraakt: 0, ontweken: [], zetten: {}, laatsteZet: [], schoten: 0, doel: null,
-        kleur: localStorage.getItem("ek-ontwijk-kleur") === "1" });
+      Object.assign(this, { fase: "intro", proj: [], wacht: [], geraakt: 0, ontweken: [], zetten: {}, laatsteZet: [], schoten: 0, doel: null, kleur: true });
       this.zetMuur(null);
 
       this.vragen = schud(groep("vraag")); this.vi = 0;
@@ -185,12 +184,7 @@ export function maakSpelen(X) {
     lessenaar() {
       lessen.m.position.set(-.07, 1.12, -.45); lessen.m.rotation.set(-1.22, 0, 0); lessen.m.visible = true;
       lessen.zet([], ZETTEN.map((z, i) => knop(z.zeg, 30 + (i % 2) * 492, 40 + Math.floor(i / 2) * 205, i === 4 ? 964 : 472, 170, () => this.zet(z.id, true),
-        { grootte: 40, ...(this.kleur ? { kleur: css(KLEUR[z.id], .26) } : {}) })));
-    },
-    kleurAan(aan) {          // ook midden in het spel: de vragen die al vliegen krijgen meteen een kleur
-      this.kleur = aan; localStorage.setItem("ek-ontwijk-kleur", aan ? "1" : "0"); kern.meet("spel", { wat: aan ? "kleur_aan" : "kleur_uit" });
-      for (const p of this.proj) this.kleurVraag(p, aan ? this.nieuweKleur() : null);
-      if (this.fase === "vragen") this.lessenaar();
+        { grootte: 40, neon: css(KLEUR[z.id], 1) })));
     },
     nieuweKleur(niet) { return kies(ZETTEN.map(z => z.id).filter(id => id !== niet)); },
     kleurVraag(p, k) {
@@ -432,7 +426,7 @@ export function maakSpelen(X) {
       if (this.fase === "andersom") { this.vuur(ray.ray || ray, 3); return true; }
       return false;
     },
-    toets(k) { const i = "12345".indexOf(k); if (i >= 0) this.zet(ZETTEN[i].id, true); if (k === "k") this.kleurAan(!this.kleur); },
+    toets(k) { const i = "12345".indexOf(k); if (i >= 0) this.zet(ZETTEN[i].id, true); },
 
     stop() {
       for (const p of this.proj) this.weg(p); this.proj = []; this.fase = null; oor.stop();
@@ -441,8 +435,7 @@ export function maakSpelen(X) {
       if (this.schot) { scene.remove(this.schot.t); }
       for (const c of collega) c.g.visible = false; tribune.g.visible = false; stilte();
     },
-    menuRij: () => [{ tekst: "ANDERSOM", actie: () => { kern.verbergMenu(); for (const p of O.proj) O.weg(p); O.proj = []; O.naarAndersom(); } },
-      { tekst: "KLEUR BEKENNEN", gekozen: !!O.kleur, actie: () => { O.kleurAan(!O.kleur); X.bouwMenu(); } }],
+    menuRij: () => [{ tekst: "ANDERSOM", actie: () => { kern.verbergMenu(); for (const p of O.proj) O.weg(p); O.proj = []; O.naarAndersom(); } }],
   };
 
   // ══════════════════════════════════════════════════════════════════════════════════════════════════
