@@ -468,7 +468,7 @@ const K = {
     await wacht(3400); if (mijn !== bezig) return;
     const fel = schud(Object.keys(stemmen()).filter(id => isWoord(id) && normT(stemmen()[id].woord) === "van harte gefeliciteerd")).slice(0, 5);
     if (fel.length) await this.koor("van harte gefeliciteerd", fel);
-    if (this.sp === S && modus === "katheder") { this.sp = null; this.lees(); }
+    if (this.sp === S && modus === "katheder") { this.sp = null; this.lees(); VT?.speechKlaar(); }
   },
   // leen je stem (ElevenLabs, demo): wat jij zegt klinkt terug in een Kamerstem; daarna zegt de Kamer haar eigen woorden in jóuw stem
   async leen() {
@@ -1420,6 +1420,7 @@ const G = {
     stilte("babbel");
     await K.koor(this.doel.woord, v.stemmen, "", null);
     if (bezig !== mijn + 1) return;
+    if (VT) { await VT.na("gehoor", this.gevonden); if (bezig !== mijn + 1) return; }
     this.keuze("VOLGENDE STEM");
   },
   stop() { this.actief = false; this.zoekWoordWeg(); Spel.stop(); stilte(); intro.m.visible = false; for (const f of figuren) f.g.visible = false; lampje.material.opacity = 0; },
@@ -1430,7 +1431,7 @@ const G = {
 // ═════════════════════════════════════════════════════════════════════
 const slotPaneel = new Paneel(.7, .13, 1024); slotPaneel.rand = false;
 const DEEL = {
-  pakket: () => pakket, modus: () => modus, bezig: () => bezig, nieuw: () => ++bezig, start: m => start(m), bouwMenu: () => bouwMenu(),
+  pakket: () => pakket, modus: () => modus, bezig: () => bezig, nieuw: () => ++bezig, start: m => start(m), bouwMenu: () => bouwMenu(), spreekt: () => !!opname,
   zetels, figuren, figurenReset, zetelVan, lrKleur, normT, lijkt, wijsStraal, GEEST_VORM, C, KATHEDER,
   toonZaal() { zaal.visible = true; knop.visible = false; lamp.visible = false; lessenaar.m.visible = false; monitor.material.opacity = 0; intro.m.visible = false; },
   zaalKleuren: () => zaal.children.filter(c => c.material?.uniforms?.uKleur).map(c => c.material.uniforms.uKleur.value),
@@ -1439,7 +1440,8 @@ const DEEL = {
     slotPaneel.zet([], rij([{ tekst: "NOG EENS", vol: true, actie: () => { slotPaneel.m.visible = false; start(welk); } },
       { tekst: "MENU", actie: () => { slotPaneel.m.visible = false; bouwMenu(); toonMenu(); } },
       { tekst: "LOBBY", actie: () => { slotPaneel.m.visible = false; stoppen(); } }], 20, 100, { W: 1024 }));
-    setTimeout(() => { if (modus !== welk) return; slotPaneel.m.position.copy(voorJe(1.15, -.48)); kijkNaar(slotPaneel.m); slotPaneel.m.visible = true; }, 2500);
+    const toon = () => setTimeout(() => { if (modus !== welk) return; slotPaneel.m.position.copy(voorJe(1.15, -.48)); kijkNaar(slotPaneel.m); slotPaneel.m.visible = true; }, 2500);
+    VT ? VT.na(welk).then(toon, toon) : toon();
   },
   verbergZaal() { DEEL.toonZaal(); zaal.visible = false; },
 };
@@ -1452,6 +1454,9 @@ const MODI = { katheder: K, archief: A, gehoor: G, ontwijk: SP.ontwijk, aanzet: 
 // speeltuin: AANSCHUIVEN (de talkshowtafel) staat in een eigen bestand; weg = de tegel verdwijnt, de rest werkt door
 if (kern.LAB) import("/kamer/vr/aanschuif.js").then(x => { MODI.talkshow = x.maakAanschuiven(DEEL); window.ek && (window.ek.T = MODI.talkshow); })
   .catch(() => document.querySelector('[data-modus="talkshow"]')?.remove());
+// speeltuin: DE RODE DRAAD (de voorlichter die belt, je binnenstem) staat ook los; weg = alles zoals het was
+let VT = null;
+if (kern.LAB) import("/kamer/vr/verteller.js").then(x => { VT = x.maakVerteller(DEEL); VT.lobby(); window.ek && (window.ek.VT = VT); }).catch(() => {});
 const NAMEN = { gehoor: "LUISTEREN", katheder: "SPREKEN", archief: "HERBELEVEN", ontwijk: "ONTWIJKEN", aanzet: "AANZETTEN", zomer: "UITSTELLEN", talkshow: "AANSCHUIVEN" };
 function bouwMenu() {
   if (!modus) return;
@@ -1461,6 +1466,7 @@ function bouwMenu() {
   if (m.menuRij) k.push(...rij(m.menuRij(), 300, 76));
   const r2 = m.menuRij2?.(); if (r2) k.push(...rij(r2, 386, 76));
   k.push(...rij([{ tekst: "OPNIEUW", actie: () => start(modus) }, { tekst: "LOBBY", actie: () => stoppen() }], 472, 76));
+  if (VT) k.push(...rij(VT.menuRij(), 714, 48));
   k.push(...rij([stem.staat === "aan" ? { tekst: navigator.onLine ? "MICROFOON AAN" : "OFFLINE", grootte: 22, dim: true, geen: true }
     : { tekst: "MICROFOON AANZETTEN", grootte: 22, actie: async () => { await micAan(); bouwMenu(); K.lees?.(); } }], 572, 70));
   k.push(...rij([{ tekst: kern.toestemming.spraak ? "MIJN SPRAAK DELEN · JA" : "MIJN SPRAAK DELEN · NEE", grootte: 20, gekozen: kern.toestemming.spraak,
@@ -1477,7 +1483,7 @@ invoer.menu = () => { bouwMenu(); toonMenu(); };
 invoer.kies = (ray, c) => MODI[modus]?.klik?.(ray, c);
 invoer.stok = pos => { audio(); klank(pos, "tik"); puls(pos, modus === "gehoor" ? 1.6 : 1.2); };
 invoer.spreek = aan => MODI[modus]?.spreek ? MODI[modus].spreek(aan) : aan ? startSpreken(false) : (opname && !opname.knop && stopSpreken());
-invoer.tik = (nu, dt) => { MODI[modus]?.tik?.(nu, dt); lampTik(); };
+invoer.tik = (nu, dt) => { MODI[modus]?.tik?.(nu, dt); lampTik(); if (modus) VT?.tik(nu); };
 invoer.terug = () => stoppen();
 // alleen bij de controllers, en ze verdwijnen vanzelf: zo doen Quest-spellen het ook
 const HINTS = {
@@ -1522,6 +1528,12 @@ async function start(m) {
   Object.assign(hintTekst, HINTS[m]); toonHints(16); stofWeg();
   const mijn = bezig;        // de titel: één werkwoord, van stof, dat samenwaait en weer uiteenwaait
   setTimeout(() => { if (bezig === mijn && modus === m && !/^#(beeld|film)/.test(location.hash)) stof(NAMEN[m], voorJe(4.5, m === "zomer" ? 2.6 : 1.0), { hoogte: .34, duur: 2.4 }); }, 650);
+  // de rode draad (speeltuin): voor een nieuw hoofdstuk gaat eerst de telefoon, in het donker
+  if (VT?.heeftVoor(m) && !/^#(beeld|film)/.test(location.hash)) {
+    zaal.visible = false; U.uBasis.value = 0; for (const f of figuren) f.g.visible = false;
+    await VT.voor(m, () => bezig === mijn && modus === m);
+    if (bezig !== mijn || modus !== m) return;
+  }
   await MODI[m].begin();
 }
 const MET_MIC = new Set(["katheder", "ontwijk", "aanzet", "zomer", "talkshow"]);
@@ -1543,6 +1555,7 @@ async function betreden(m) {
 function stoppen() {
   meetEinde("lobby"); kern.meetStand.modus = null; kern.sfeer(null);
   if (modus) MODI[modus].stop?.();
+  VT?.stil(); VT?.lobby();
   modus = null; ++bezig; $("lobby").hidden = false; stofWeg();
   uitBril(); toonMic();
 }

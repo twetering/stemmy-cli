@@ -52,6 +52,10 @@ try:                     # speeltuin: Aanschuiven (talkshow.py) en Elders (bronn
     from . import bronnen as _bronnen, talkshow as _talkshow
 except Exception:
     _bronnen = _talkshow = None
+try:                     # speeltuin: de rode draad (verteller.py: de voorlichter die belt, je binnenstem)
+    from . import verteller as _verteller
+except Exception:
+    _verteller = None
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
@@ -701,6 +705,11 @@ class H(BaseHTTPRequestHandler):
             r = _bronnen.route(p, q)
             if r:
                 return self._send(r[0], r[1], r[2], {"Cache-Control": "max-age=86400" if r[2] == "audio/mpeg" else "no-cache", "X-Robots-Tag": "noindex"})
+        if p.startswith("/kamer/verteller/") and _verteller:
+            r = _verteller.route(p)
+            if not r:
+                return self._send(404, {"fout": "niet gevonden"})
+            return self._send(200, r[0], r[1], {"Cache-Control": "no-cache" if r[1] == "application/json" else "max-age=86400"})
         if p.startswith("/kamer/talkshow/") and _talkshow:     # speeltuin: Aanschuiven (talkshow.py, los weg te halen)
             r = _talkshow.route(p)
             return self._send(200, r[0], r[1], {"Cache-Control": "no-cache" if r[1].endswith("json") else "max-age=86400"}) if r else self._send(404, {})

@@ -28,6 +28,8 @@ rsync -a --delete --exclude data/ --exclude __pycache__ echo/tafel/ "$HOST":/opt
 # Aanschuiven (speeltuin): de talkshowclips zoals gebouwd door talkshow.py (alleen tafel.json + mp3)
 [ -d echo/kamer/data/talkshow ] && rsync -a --exclude 'proef_*' --exclude 'stil_*' --include '*/' --include 'tafel.json' --include '*.mp3' --exclude '*' \
   echo/kamer/data/talkshow/ "$HOST":/opt/echokamer/echo/kamer/data/talkshow/
+# De rode draad (speeltuin): de ingesproken zinnen van de voorlichter en de binnenstem
+[ -d echo/kamer/data/verteller ] && rsync -a --include '*.mp3' --exclude '*' echo/kamer/data/verteller/ "$HOST":/opt/echokamer/echo/kamer/data/verteller/
 # Elders (speeltuin): alleen de twee proefclips; Bundestag-zinnen knipt de server zelf
 ls echo/kamer/data/elders/*.mp3 >/dev/null 2>&1 && ssh "$HOST" mkdir -p /opt/echokamer/echo/kamer/data/elders && \
   rsync -a echo/kamer/data/elders/*.mp3 "$HOST":/opt/echokamer/echo/kamer/data/elders/

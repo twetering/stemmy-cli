@@ -600,7 +600,9 @@ const SID = (crypto.randomUUID?.() || String(Math.random()).slice(2)).replace(/-
 const APPARAAT = /OculusBrowser|Quest/i.test(navigator.userAgent) ? "quest" : /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) ? "mobiel" : "desktop";
 let metingen = [], fouten = 0;
 export const meetStand = { modus: null };
+export const meetLuister = new Set();          // wie wil weten wat er gebeurt (de verteller in de speeltuin)
 export function meet(soort, d = {}) {
+  for (const f of meetLuister) try { f(soort, d); } catch {}
   metingen.push({ s: soort, t: Math.round(performance.now() - T0), m: meetStand.modus, vr: !!renderer?.xr?.isPresenting, ...d });
   if (metingen.length >= 40) meetVerstuur();
 }
