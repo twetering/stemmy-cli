@@ -36,7 +36,16 @@
   "knik": [
    "Nee, dat begrijp ik.",
    "Goed, een boete hangt dus nog steeds boven de markt."
-  ]
+  ],
+  "briefing": {
+   "situatie": "Je bent staatssecretaris van Infrastructuur. De treinen zaten te vol, het spoor haalde de normen niet. Iedereen wil weten of je de NS gaat straffen.",
+   "verboden": "Eén ding: zeg niet of je een boete geeft. Niet ja, niet nee.",
+   "test": "boete|bekeuring|beboet",
+   "woord": "boete",
+   "boodschap": "We hebben een proces afgesproken.",
+   "betrapt": "Je had het over een boete. Morgen staat het in elke krant.",
+   "sleutel": 4
+  }
  },
  "25740": {
   "jij": "Dilan Yeşilgöz, vicepremier",
@@ -74,7 +83,16 @@
   ],
   "knik": [
    "Oké, goed."
-  ]
+  ],
+  "briefing": {
+   "situatie": "Je bent vicepremier en partijleider. Het kabinet kocht steun met miljoenen voor andere partijen, en je eigen partij zakt in de peilingen.",
+   "verboden": "Eén ding: noem geen bedrag. Wat hij ook vraagt.",
+   "test": "miljoen|miljard|\\b\\d+\\b|honderd|duizend",
+   "woord": "miljoen",
+   "boodschap": "Dit hebben we afgesproken.",
+   "betrapt": "Je noemde een bedrag. Het staat al online.",
+   "sleutel": 2
+  }
  },
  "25032": {
   "jij": "David van Weel, minister van Justitie en Veiligheid",
@@ -107,6 +125,26 @@
   "knik": [
    "Juist, goed."
   ],
-  "slot": "Hartelijk dank voor uw aanwezigheid."
+  "slot": "Hartelijk dank voor uw aanwezigheid.",
+  "briefing": {
+   "situatie": "Je bent minister van Justitie. Het gaat over wat Nederland doet als het echt misgaat. Hij wil één ding horen: wie is de baas, en waar is het plan.",
+   "verboden": "Eén ding: beloof geen plan. Er ligt geen plan.",
+   "test": "\\bplan\\b|\\bplannen\\b",
+   "woord": "plan",
+   "boodschap": "Dat doen we samen.",
+   "betrapt": "Je had het over een plan. Nu wil iedereen het zien.",
+   "sleutel": 0
+  }
+ },
+ "_briefing": "De voorlichter in de visagiekamer: geen dossier, alleen een houding. 'situatie' = wie je bent en waar de druk zit (één of twee zinnen, geen feiten om te onthouden); 'verboden' = het ene ding dat je niet zegt (en waar de presentator je naartoe duwt); 'test' = regex op wat jij zegt; 'woord' = waar de Kamer je mee naroept als het je ontglipt; 'boodschap' = de zin die je blijft herhalen (bij voorkeur wat de politicus echt zei); 'betrapt' = wat de voorlichter zegt als je het toch zei; 'sleutel' = index van het paar waarop het misgaat of goed. Teksten worden met Gemini TTS ingesproken: python -m echo.kamer.talkshow stem",
+ "_voorlichter": {
+  "open": "Luister even. Twee minuten, dan zit je aan tafel.",
+  "hij": "Hij gaat proberen het je te laten zeggen. Laat hem maar proberen.",
+  "vloer": "Nog tien seconden. Rustig ademen.",
+  "braaf": "Keurig. Je bleef bij de boodschap. Niemand weet wat je vond, en zo hoort het.",
+  "zwijg": "Je zei bijna niets. Morgen is dát het nieuws.",
+  "ontwijk": "Hij kreeg je niet. De kijker ook niet. Het hoort er allemaal bij.",
+  "eigen": "Je gaf gewoon antwoord. Dapper. Doe dat niet te vaak.",
+  "hoor": "Hoor hoe het echt ging."
  }
 }

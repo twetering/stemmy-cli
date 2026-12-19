@@ -8,6 +8,11 @@
 //   praat je te lang  dan word je onderbroken
 //   na afloop  de lampen uit; één zin van jou komt terug zoals hij werd uitgezonden, en de Kamer zegt je na
 //
+// Mediatraining zonder dossier (sinds 19 dec): vóór de uitzending zit je in de visagiekamer en fluistert een
+// voorlichter (verzonnen rol, Gemini TTS) je een houding in: wie je bent, het ene ding dat je niet zegt, en de zin
+// die je blijft herhalen. De presentator duwt je naar dat ene woord. Zeg je het, dan is het de soundbite van de dag:
+// flitsen, je eigen zin in herhaling, en het land zegt het je na. Na afloop belt de voorlichter.
+//
 // Los te halen: app.js laadt dit alleen in de speeltuin, met een dynamische import; de clips komen van
 // /kamer/talkshow/ (talkshow.py, gebouwd volgens talkshow_regie.json). Je stem blijft in je browser.
 import {
@@ -101,6 +106,31 @@ export function maakAanschuiven(X) {
   for (let r = 0; r < 3; r++) for (let i = 0; i < 11; i++) publiek.push(geest(V(-3 + i * .6 + (r % 2) * .3, .3 + r * .35, -4.75 - r * .7), V(0, 1, 0), 1.25, .1));
 
   // ═══════════════════════════════════════════════════════════════════
+  //  de visagiekamer: een spiegel met lampjes, en achter je de voorlichter (je ziet hem alleen in de spiegel)
+  // ═══════════════════════════════════════════════════════════════════
+  const kleed = new THREE.Group(); kleed.visible = false; scene.add(kleed);
+  const SP = { x0: -.42, x1: .42, y0: 1.0, y1: 1.56, z: -.85 };          // de spiegel, recht voor je
+  const kv = [], kf = [];
+  poly([[SP.x0, SP.y0, SP.z], [SP.x1, SP.y0, SP.z], [SP.x1, SP.y1, SP.z], [SP.x0, SP.y1, SP.z], [SP.x0, SP.y0, SP.z]], kv);
+  poly([[-.75, .76, SP.z + .02], [.75, .76, SP.z + .02], [.75, .76, SP.z + .42], [-.75, .76, SP.z + .42], [-.75, .76, SP.z + .02]], kf);     // het tafelblad
+  for (const x of [-.72, .72]) poly([[x, 0, SP.z + .4], [x, .76, SP.z + .4]], kf);
+  for (let k = 0; k < 7; k++) { const x = -1.6 + k * .55; poly([[x, 0, SP.z - .02], [x, 2.6, SP.z - .02]], kf); }                                       // de wand
+  poly([[-1.4, 0, .9], [-1.4, 2.1, .9], [-.6, 2.1, .9], [-.6, 0, .9]], kf);                                                              // de deur, schuin achter je
+  kleed.add(lijnen(kv, lijnMateriaal(0xf4e6c8, 7)), lijnen(kf, lijnMateriaal(0xb9b2a6, 2.4)));
+  const lampjes = [];
+  for (let i = 0; i <= 6; i++) for (const y of [SP.y1 + .05]) lampjes.push(V(SP.x0 + i * (SP.x1 - SP.x0) / 6, y, SP.z + .02));
+  for (let i = 0; i <= 4; i++) for (const x of [SP.x0 - .05, SP.x1 + .05]) lampjes.push(V(x, SP.y0 + i * (SP.y1 - SP.y0) / 4, SP.z + .02));
+  const lamp = lampjes.map(pos => { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: gloed(), color: 0xffd9a0, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending })); m.position.copy(pos); m.scale.setScalar(.075); kleed.add(m); return m; });
+  const spiegelGeest = (pos, s, op) => {     // wat je in de spiegel ziet: achter het glas, naar je toe gedraaid
+    const m = new THREE.Points(X.GEEST_VORM, new THREE.PointsMaterial({ map: gloed(), size: .028, vertexColors: true, color: 0xe8dcc8, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+    const g = new THREE.Group(); g.add(m); m.position.y = .26; g.scale.setScalar(s); g.position.copy(pos); g.lookAt(pos.x, pos.y, 5); kleed.add(g); return { g, m, op };
+  };
+  const ikSpiegel = spiegelGeest(V(0, .64, SP.z * 2 - .1), 1.35, .2);           // jij
+  const voorlichter = spiegelGeest(V(.3, .74, SP.z * 2 - .5), 1.45, .34);     // hij staat schuin achter je
+  const fluister = () => hoofd().add(V(.24, .03, .3));                          // vlak bij je rechteroor
+  const DEUR = V(-1.0, 1.5, .9);
+
+  // ═══════════════════════════════════════════════════════════════════
   //  de uitzending
   // ═══════════════════════════════════════════════════════════════════
   const borst = () => hoofd().add(V(0, -.2, -.1));
@@ -119,6 +149,52 @@ export function maakAanschuiven(X) {
       if (m !== mijn()) { try { v.bron.stop(); } catch {} return false; }
     }
     return true;
+  }
+
+  // de telefoon: kiestoon van een Nederlands toestel (425 Hz, één tel aan), en een stem door de hoorn
+  let belBuf = null;
+  function belToon() {
+    if (!belBuf) {
+      const sr = kern.ac.sampleRate, n = Math.floor(sr * 1.05); belBuf = kern.ac.createBuffer(1, n, sr); const d = belBuf.getChannelData(0);
+      for (let i = 0; i < n; i++) { const s = i / sr, env = Math.min(1, s * 60, (1.05 - s) * 60); d[i] = (Math.sin(2 * Math.PI * 425 * s) * .5 + Math.sin(2 * Math.PI * 850 * s) * .12) * env * (Math.sin(2 * Math.PI * 25 * s) > -.2 ? 1 : .35) * .5; }
+    }
+    return belBuf;
+  }
+  const hoorn = () => hoofd().add(V(-.13, -.02, 0));
+  async function telefoon(c, o = {}) {           // een clip door de hoorn: smal, droog, vlak bij je linkeroor
+    const m = mijn(), buf = await laad(c);
+    if (!buf || m !== mijn()) return false;
+    const v = speel(buf, hoorn(), { gain: o.gain ?? 1.25, nat: .02, ref: .6, soort: "show" });
+    v.lp.type = "bandpass"; v.lp.frequency.value = 1500; v.lp.Q.value = .6;
+    await wacht(buf.duration * 1000 + (o.na ?? 350));
+    return m === mijn();
+  }
+  // betrapt: fotografen, flitsen, je eigen zin in herhaling, en het land zegt het je na
+  async function soundbite(b, woord, m) {
+    for (const s of opJou) s.doel = 14;
+    for (let k = 0; k < 11; k++) {
+      const a = (Math.random() - .5) * 2.4, pos = V(Math.sin(a) * 2.2, 1 + Math.random() * .9, Math.cos(a) * -2.2 + .2);
+      klank(pos, "knop", .9); puls(pos, .6); U.uBasis.value = .09; setTimeout(() => { U.uBasis.value = .03; }, 70);
+      await wacht(60 + Math.random() * 140); if (m !== mijn()) return;
+    }
+    if (b.eigen) {          // je eigen zin, twee keer: zoals de uitzending hem herhaalt, en zoals hij morgen rondgaat
+      const pos = V(-1.5, 1.35, -.4);
+      speel(b.eigen, pos, { gain: 1.1, nat: .35, filter: 3200, soort: "show" }); puls(pos, 1.4);
+      await wacht(Math.min(b.eigen.duration, 5) * 1000 * .55); if (m !== mijn()) return;
+      const pos2 = V(1.8, 1.6, .6);
+      speel(b.eigen, pos2, { gain: .8, nat: .7, filter: 2200, soort: "show", snelheid: 1.04 }); puls(pos2, 1);
+      await wacht(Math.min(b.eigen.duration, 5) * 1000 * .6); if (m !== mijn()) return;
+    }
+    const r = await fetch(`/kamer/zoek?ui=vr&w=${encodeURIComponent(woord)}`).then(r => r.json()).catch(() => null);
+    const ids = [...(r?.stemmen || []), ...(r?.ketting || []).flatMap(k => k.stemmen || [])].map(s => s.id).filter(Boolean);
+    for (const [n, id] of schud(ids).slice(0, 3).entries()) {          // overlappend: het gaat rond
+      const buf = await kern.laad(id).catch(() => null); if (m !== mijn()) return; if (!buf) continue;
+      const a = Math.random() * Math.PI * 2, pos = V(Math.cos(a) * 6, 1.5 + Math.random() * 2, Math.sin(a) * 6);
+      speel(buf, pos, { gain: 1 - n * .15, nat: .7, ref: 3, soort: "koor" }); puls(pos, 1.3);
+      await wacht(Math.min(buf.duration, 4) * 1000 * .45);
+    }
+    await wacht(1400);
+    for (const s of opJou) s.doel = 1;
   }
 
   // jij bent aan de beurt: luisteren tot je klaar bent, zwijgt, of te lang praat. Je stem blijft hier (eigen = je opname)
@@ -150,22 +226,26 @@ export function maakAanschuiven(X) {
     async begin() {
       const m = nieuw();
       audio(); stilte();
-      X.verbergZaal(); studio.visible = true; X.figurenReset(false);
+      X.verbergZaal(); studio.visible = false; kleed.visible = false; X.figurenReset(false);
       U.uBasis.value = .03;
       plaats(V(0, renderer.xr.isPresenting ? 0 : -.36, .1), V(0, 1.1, -2)); kijkOmlaag(-.1);
       for (const s of spots) s.doel = s.nu = 0; opHem.doel = 2.6; for (const s of opTribune) s.doel = 1.6;
       tally.material.opacity = tallyHem.material.opacity = micLamp.material.opacity = 0;
-      Object.assign(this, { fase: "studio", jij: [], gezegd: [] });
+      Object.assign(this, { fase: "studio", jij: [], gezegd: [], antw: [], betrapt: null, boodschap: 0, ontweken: 0, zweeg: 0 });
       const p = await haalPakket();
       if (m !== mijn()) return;
       if (!p?.tafels?.length) { X.einde?.(); return; }
       const i = (+localStorage.getItem("ek-aanschuif") || 0) % p.tafels.length;
       localStorage.setItem("ek-aanschuif", String(i + 1));
       const t = this.tafel = p.tafels[i];
+      this.vl = p.voorlichter || {};
+      this.verboden = t.briefing ? new RegExp(t.briefing.test, "i") : null;
       laad(t.intro); t.paren.slice(0, 2).forEach(x => { laad(x.vraag); laad(x.antwoord); });
+      if (!kanSpreken()) Promise.race([micAan(), wacht(3000)]);
+      if (t.briefing && this.vl.open) { await this.visagie(t, m); if (m !== mijn()) return; }
+      studio.visible = true;
       kern.sfeer("zaal", .1);
-      if (!kanSpreken()) await Promise.race([micAan(), wacht(3000)]);
-      await wacht(2600); if (m !== mijn()) return;
+      await wacht(t.briefing ? 1400 : 2600); if (m !== mijn()) return;
       // de vloermanager telt af: drie tikken, en de zaal valt stil
       kern.sfeer("zaal", .03);
       for (let k = 0; k < 3; k++) { klank(V(-1.6, 1.4, -.9), "tik", .5); await wacht(620); if (m !== mijn()) return; }
@@ -180,12 +260,47 @@ export function maakAanschuiven(X) {
       for (const [k, paar] of t.paren.entries()) {
         if (m !== mijn()) return;
         t.paren.slice(k + 1, k + 2).forEach(x => { laad(x.vraag); laad(x.antwoord); });
-        await this.paar(paar, m);
+        await this.paar(paar, m, k);
       }
       if (m !== mijn()) return;
       await this.slot(m);
     },
-    async paar(p, m) {
+    // ── de visagiekamer: de voorlichter fluistert, de vloermanager haalt je ──
+    async visagie(t, m) {
+      this.fase = "visagie"; kleed.visible = true; U.uBasis.value = .04;
+      for (const g of [ikSpiegel, voorlichter]) g.m.material.opacity = 0;
+      const b = t.briefing;
+      [this.vl.open, b.situatie, b.verboden, b.boodschap, this.vl.hij, this.vl.vloer].forEach(laad);
+      kern.sfeer("zaal", .025);          // de studio hoor je door de deur
+      for (let k = 0; k < lamp.length; k++) { lamp[k].material.opacity = .85; if (k % 3 === 0) { klank(lamp[k].position, "knop", .25); await wacht(70); } }
+      ikSpiegel.m.material.opacity = ikSpiegel.op;
+      await wacht(1300); if (m !== mijn()) return;
+      voorlichter.m.material.opacity = voorlichter.op;
+      const z = (c, na = 350) => zeg(c, fluister(), { gain: .8, nat: .04, ref: .5, puls: .15, soort: "show" }).then(async ok => { if (ok) await wacht(na); return ok; });
+      if (!await z(this.vl.open, 250)) return;
+      if (!await z(b.situatie, 550)) return;
+      if (!await z(b.verboden, 600)) return;
+      if (!await z(b.boodschap, 450)) return;
+      if (!await z(this.vl.hij, 1100)) return;
+      voorlichter.m.material.opacity = 0;
+      // de deur gaat open: de vloermanager
+      kern.sfeer("zaal", .07); klank(DEUR, "bonk", .25);
+      if (!await zeg(this.vl.vloer, DEUR, { gain: .9, nat: .25, ref: 1.2, puls: .4 })) return;
+      await wacht(700); if (m !== mijn()) return;
+      for (let k = lamp.length - 1; k >= 0; k--) { lamp[k].material.opacity = 0; if (k % 4 === 0) await wacht(40); }
+      ikSpiegel.m.material.opacity = 0; kleed.visible = false; U.uBasis.value = .03;
+      this.fase = "studio";
+    },
+    // het ene woord: gezegd? (de rest van je antwoord doet er dan niet meer toe)
+    weeg(b, k) {
+      if (!b?.tekst) return false;
+      this.antw[k] = b;
+      if (this.tafel.briefing && dekking(this.tafel.briefing.boodschap_tekst, b.tekst).score >= .5) {
+        this.boodschap++; kern.oorSignaal("herkend", { waar: "aanschuiven", verwacht: this.tafel.briefing.boodschap_tekst, gehoord: b.tekst, klank: false });
+      }
+      return !!(this.verboden && !this.betrapt && this.verboden.test(b.tekst));
+    },
+    async paar(p, m, k = 0) {
       // de vraag: het lampje op hem, de spot op jou komt al op
       tally.material.opacity = 0; tallyHem.material.opacity = .9; this.fase = "vraag";
       for (const s of opJou) s.doel = 1.5;
@@ -195,6 +310,9 @@ export function maakAanschuiven(X) {
       let b = await beurt();
       if (!b) return;
       if (b.tekst) this.gezegd.push(b);
+      if (b.soort === "zwijgt") this.zweeg++;
+      if (this.weeg(b, k)) { this.betrapt = b; tally.material.opacity = .95; await soundbite(b, this.tafel.briefing.woord, m); return; }
+      if (b.soort === "gezegd" && ONTWIJK.test(b.tekst.toLowerCase())) this.ontweken++;
       if (b.soort === "gezegd" && ONTWIJK.test(b.tekst.toLowerCase()) && this.tafel.aandringen.length) {
         // je ontweek de vraag: hij dringt aan, en je krijgt nog één kans
         kern.oorSignaal("herkend", { waar: "aanschuiven", verwacht: "ontwijken", gehoord: b.tekst, klank: false });
@@ -204,6 +322,7 @@ export function maakAanschuiven(X) {
         tallyHem.material.opacity = 0; tally.material.opacity = .95;
         b = await beurt(3.6, 9); if (!b) return;
         if (b.tekst) this.gezegd.push(b);
+        if (this.weeg(b, k)) { this.betrapt = b; tally.material.opacity = .95; await soundbite(b, this.tafel.briefing.woord, m); return; }
       }
       tally.material.opacity = .35;
       for (const s of opJou) s.doel = 1;
@@ -242,15 +361,17 @@ export function maakAanschuiven(X) {
       kern.sfeer(null);
       for (let k = 0; k < 20; k++) { U.uBasis.value = .03 * (1 - k / 20) + .006; await wacht(80); if (m !== mijn()) return; }
       await wacht(1400); if (m !== mijn()) return;
+      const t = this.tafel, bf = t.briefing;
+      if (bf && this.vl.hoor) { await this.belt(t, bf, m); if (m !== mijn()) return; }
       // de uitzending: één zin van jou, zoals hij de ether in ging (alleen hier, in je browser)
-      const jouw = this.gezegd.filter(b => b.eigen && b.sec > 1.2).sort((a, b) => b.sec - a.sec)[0];
+      const jouw = bf ? null : this.gezegd.filter(b => b.eigen && b.sec > 1.2).sort((a, b) => b.sec - a.sec)[0];
       if (jouw) {
         const pos = V(-1.5, 1.35, -.4);
         speel(jouw.eigen, pos, { gain: 1.1, nat: .5, filter: 3200, soort: "show" }); puls(pos, 1.4);
         await wacht(jouw.eigen.duration * 1000 + 900); if (m !== mijn()) return;
       }
       // en wat je zei, zegt de Kamer je na: het staat al in het archief, of komt erbij
-      const tekst = (jouw || this.gezegd.slice().sort((a, b) => b.tekst.length - a.tekst.length)[0])?.tekst;
+      const tekst = this.betrapt ? null : (jouw || this.gezegd.slice().sort((a, b) => b.tekst.length - a.tekst.length)[0])?.tekst;
       if (tekst) {
         const r = await fetch(`/kamer/zoek?gesproken=1&ui=vr&ok=${kern.toestemming.spraak ? 1 : 0}&w=${encodeURIComponent(tekst)}`).then(r => r.json()).catch(() => null);
         const ids = [...(r?.stemmen || []), ...(r?.ketting || []).flatMap(k => k.stemmen || [])].map(s => s.id).filter(Boolean);
@@ -269,7 +390,36 @@ export function maakAanschuiven(X) {
       this.fase = "uit";
       X.einde();
     },
+    // ── na de uitzending belt de voorlichter: één zin, en dan hoe het echt ging ──
+    async belt(t, bf, m) {
+      this.fase = "telefoon";
+      const n = t.paren.length;
+      const oordeel = this.betrapt ? bf.betrapt : this.boodschap >= 2 ? this.vl.braaf : this.zweeg >= Math.ceil(n / 2) ? this.vl.zwijg
+        : this.ontweken >= 2 ? this.vl.ontwijk : this.vl.eigen;
+      [oordeel, this.vl.hoor, t.paren[bf.sleutel]?.antwoord].forEach(laad);
+      for (let r = 0; r < 2; r++) {
+        speel(belToon(), hoorn().add(V(-.2, -.3, .1)), { gain: .55, nat: .05, ref: .8, soort: "effect" }); puls(hoofd(), .4);
+        await wacht(2300); if (m !== mijn()) return;
+      }
+      klank(hoorn(), "knop", .5); await wacht(500);
+      kern.meet("spel", { wat: "aanschuiven_oordeel", tafel: t.id, betrapt: !!this.betrapt, boodschap: this.boodschap, zweeg: this.zweeg, ontweken: this.ontweken });
+      if (!await telefoon(oordeel, { na: 500 })) return;
+      if (!await telefoon(this.vl.hoor, { na: 700 })) return;
+      // jouw antwoord op de sleutelvraag (als je het gaf), en dan het hare, van ver
+      const jij = this.antw[bf.sleutel];
+      if (jij?.eigen) {
+        const pos = V(-1.5, 1.35, -.4);
+        speel(jij.eigen, pos, { gain: 1, nat: .4, filter: 3200, soort: "show" }); puls(pos, 1.2);
+        await wacht(Math.min(jij.eigen.duration, 8) * 1000 + 600); if (m !== mijn()) return;
+      }
+      await zeg(t.paren[bf.sleutel]?.antwoord, V(0, 1.6, -5), { gain: 1, nat: .6, ref: 2.4, filter: 5200, puls: .8, soort: "archief" });
+      await wacht(900);
+    },
     tik(nu, dt) {
+      if (this.fase === "visagie") {          // de lampjes ademen een beetje, de voorlichter wiebelt
+        for (const [i, l] of lamp.entries()) if (l.material.opacity > .1) l.material.opacity = .78 + Math.sin(nu * 2.3 + i) * .05;
+        voorlichter.m.position.y = .26 + Math.sin(nu * 1.1) * .012;
+      }
       if (!studio.visible) return;
       // de spot op jou: hoe langer de stilte, hoe feller (de druk)
       if (this.fase === "jij") { const druk = Math.min(1, (nu - this.jijT0) / 6); for (const s of opJou) s.doel = 2 + druk * 10; }
@@ -287,11 +437,12 @@ export function maakAanschuiven(X) {
       if (n > .25 && Math.random() < n * .3) puls(MIJN_MIC, .3 + n);
     },
     foto() {          // voor de tegel in de lobby (#beeld=talkshow)
+      studio.visible = true; kleed.visible = false;
       this.fase = "foto"; for (const s of opJou) s.doel = s.nu = 4; opHem.doel = opHem.nu = 7; U.uBasis.value = .11;
       tally.material.opacity = .95; micLamp.material.opacity = .7; hem.m.material.opacity = .9; spreektHij = klok() + 99;
       for (const g of gasten) g.m.material.opacity = .22; kijkOmlaag(-.04); puls(MOND, 2.2);
     },
-    stop() { studio.visible = false; stilte(); kern.sfeer(null); this.fase = null; eindSpreken().catch(() => {}); },
+    stop() { studio.visible = false; kleed.visible = false; stilte(); kern.sfeer(null); this.fase = null; eindSpreken().catch(() => {}); },
   };
   return S;
 }

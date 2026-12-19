@@ -10,6 +10,8 @@ weet hiervan.
                                                        # → data/talkshow/<id>/ en data/talkshow/proef_<id>.mp3
     python -m echo.kamer.talkshow bouw [id]            # Aanschuiven (lab): knipt volgens talkshow_regie.json
                                                        # → data/talkshow/<id>/tafel.json + clips; route() serveert ze
+    python -m echo.kamer.talkshow stem [--opnieuw]     # de voorlichter (briefing, telefoontje): Gemini TTS, fluisterend
+                                                       # → data/talkshow/0/vl_*.mp3 en data/talkshow/<id>/brief_*.mp3
 
 Op de server: --ophalen haalt een nieuw transcript bij gehoord.de (lokaal niet: daar staat geen login).
 """
@@ -261,7 +263,65 @@ def pakket() -> dict:
                        "paren": [{"vraag": c(p["vraag"]), "antwoord": c(p["antwoord"]),
                                   "woorden": p["antwoord"]["gehoord"]} for p in t["paren"]],
                        "aandringen": [c(x) for x in t["aandringen"]], "knik": [c(x) for x in t["knik"]]})
-    return {"tafels": tafels}
+        b = rg[eid].get("briefing")
+        if b and all((UIT / eid / f"brief_{n}.mp3").exists() for n in ("situatie", "verboden", "boodschap", "betrapt")):
+            # alleen wat de ervaring nodig heeft om te luisteren: de regex en de boodschap (om te herkennen), geen teksten in beeld
+            tafels[-1]["briefing"] = {**{n: {"clip": f"{eid}/brief_{n}"} for n in ("situatie", "verboden", "boodschap", "betrapt")},
+                                      "test": b["test"], "woord": b["woord"], "boodschap_tekst": b["boodschap"],
+                                      "sleutel": min(b.get("sleutel", 0), len(t["paren"]) - 1)}
+    vl = {k: {"clip": f"0/vl_{k}"} for k in rg.get("_voorlichter", {}) if (UIT / "0" / f"vl_{k}.mp3").exists()}
+    return {"tafels": tafels, "voorlichter": vl}
+
+
+# ── de voorlichter: een verzonnen rol (geen echt mens), ingesproken door Gemini TTS ─────────────────
+STEM = ("gemini-2.5-pro-preview-tts", "Charon")
+_TOON = {"fluister": "Fluister snel en zakelijk, als een Haagse voorlichter vlak voor een live-uitzending, in het Nederlands",
+         "vloer": "Zeg kort en gedempt, als een vloermanager in een tv-studio, in het Nederlands",
+         "telefoon": "Zeg nuchter en een beetje droog, als een Haagse voorlichter die na de uitzending belt, in het Nederlands"}
+
+
+def _tts(tekst: str, toon: str, uit: Path, stem: tuple[str, str] = STEM):
+    import base64
+    import os
+
+    import requests
+    import time
+    for poging in range(6):          # de preview-TTS heeft een krappe limiet per minuut
+        r = requests.post(f"https://generativelanguage.googleapis.com/v1beta/models/{stem[0]}:generateContent",
+                          params={"key": os.environ["GOOGLE_API_KEY"]}, timeout=120,
+                          json={"contents": [{"parts": [{"text": f'{_TOON[toon]}: "{tekst}"'}]}],
+                                "generationConfig": {"responseModalities": ["AUDIO"], "speechConfig": {
+                                    "voiceConfig": {"prebuiltVoiceConfig": {"voiceName": stem[1]}}}}})
+        if r.status_code != 429:
+            break
+        time.sleep(20 + poging * 10)
+    if not r.ok:
+        raise RuntimeError(f"TTS {r.status_code}: {r.text[:200]}")
+    pcm = base64.b64decode(r.json()["candidates"][0]["content"]["parts"][0]["inlineData"]["data"])
+    uit.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "s16le", "-ar", "24000", "-ac", "1", "-i", "-",
+                    "-af", "silenceremove=start_periods=1:start_threshold=-50dB,areverse,silenceremove=start_periods=1:start_threshold=-50dB,areverse,"
+                    "loudnorm=I=-18:TP=-2", "-ar", "44100", "-b:a", "96k", str(uit)], input=pcm, check=True)
+
+
+def stem(opnieuw: bool = False):
+    """Alle zinnen van de voorlichter: algemeen (map 0) en per tafel de briefing."""
+    from dotenv import load_dotenv
+    load_dotenv(ROOT / ".env", override=True)
+    rg = json.loads(REGIE.read_text())
+    klus = [(UIT / "0" / f"vl_{k}.mp3", t, "vloer" if k == "vloer" else "fluister" if k in ("open", "hij") else "telefoon")
+            for k, t in rg["_voorlichter"].items()]
+    for eid, v in rg.items():
+        if eid.startswith("_") or not (b := v.get("briefing")):
+            continue
+        klus += [(UIT / eid / "brief_situatie.mp3", b["situatie"], "fluister"), (UIT / eid / "brief_verboden.mp3", b["verboden"], "fluister"),
+                 (UIT / eid / "brief_boodschap.mp3", f"En als hij doordrukt, zeg je: {b['boodschap']}", "fluister"),
+                 (UIT / eid / "brief_betrapt.mp3", b["betrapt"], "telefoon")]
+    for f, t, toon in klus:
+        if f.exists() and not opnieuw:
+            continue
+        _tts(t, toon, f)
+        print(f"✓ {f.relative_to(UIT)}  {t}")
 
 
 def route(pad: str):
@@ -306,13 +366,15 @@ def proef(eid, n: int = 5, ophalen: bool = False) -> Path:
 
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description="De Talkshowstoel (proef)")
-    ap.add_argument("wat", choices=["paren", "proef", "bouw"])
+    ap.add_argument("wat", choices=["paren", "proef", "bouw", "stem"])
     ap.add_argument("aflevering", type=int, nargs="?", help="aflevering-id bij gehoord.de/media (bouw zonder: alles uit de regie)")
     ap.add_argument("--opnieuw", action="store_true", help="bouw: woordtijden opnieuw ophalen")
     ap.add_argument("--max", type=int, default=5)
     ap.add_argument("--ophalen", action="store_true", help="transcript bij gehoord.de halen (alleen op de server)")
     a = ap.parse_args()
-    if a.wat == "bouw":
+    if a.wat == "stem":
+        stem(a.opnieuw)
+    elif a.wat == "bouw":
         for eid in ([a.aflevering] if a.aflevering else [k for k in json.loads(REGIE.read_text()) if not k.startswith("_")]):
             print(f"── {eid}")
             bouw(eid, a.opnieuw)
