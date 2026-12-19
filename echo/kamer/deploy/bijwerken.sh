@@ -25,6 +25,12 @@ rsync -a --delete --exclude data/ --exclude __pycache__ echo/kamer/ "$HOST":/opt
 # De Tafel (podcast-VR): pagina's, en het pakket met clips zoals gebouwd door echo/tafel/bouw.py
 rsync -a --delete --exclude data/ --exclude __pycache__ echo/tafel/ "$HOST":/opt/echokamer/echo/tafel/
 [ -f echo/tafel/data/pakket.json ] && rsync -a echo/tafel/data/pakket.json echo/tafel/data/clips "$HOST":/opt/echokamer/echo/tafel/data/
+# Aanschuiven (speeltuin): de talkshowclips zoals gebouwd door talkshow.py (alleen tafel.json + mp3)
+[ -d echo/kamer/data/talkshow ] && rsync -a --exclude 'proef_*' --exclude 'stil_*' --include '*/' --include 'tafel.json' --include '*.mp3' --exclude '*' \
+  echo/kamer/data/talkshow/ "$HOST":/opt/echokamer/echo/kamer/data/talkshow/
+# Elders (speeltuin): alleen de twee proefclips; Bundestag-zinnen knipt de server zelf
+ls echo/kamer/data/elders/*.mp3 >/dev/null 2>&1 && ssh "$HOST" mkdir -p /opt/echokamer/echo/kamer/data/elders && \
+  rsync -a echo/kamer/data/elders/*.mp3 "$HOST":/opt/echokamer/echo/kamer/data/elders/
 printf '{"commit": "%s", "tak": "%s", "uitgerold": "%s"}\n' "$COMMIT" "$TAK" "$(date -u +%Y-%m-%dT%H:%MZ)" \
   | ssh "$HOST" 'cat > /opt/echokamer/echo/kamer/data/versie.json'
 ssh "$HOST" 'chown -R echokamer:echokamer /opt/echokamer &&

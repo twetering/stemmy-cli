@@ -1,0 +1,112 @@
+{
+ "_uitleg": "Aanschuiven: per aflevering de vragen en antwoorden die we knippen. Tekst = zoals in het gehoord-transcript (om te vinden), het knippen gaat op de woorden in het geluid. 'jij' = wie jij aan tafel bent (niet in beeld, alleen voor ons). Volgorde = volgorde in de uitzending.",
+ "25794": {
+  "jij": "Annet Bertram, staatssecretaris",
+  "intro": "de staatssecretaris van Infrastratuur en Waterstaat, goede borgen.",
+  "paren": [
+   {
+    "vraag": "Bent u een beetje de dik schoof van dit kabinet eigenlijk?",
+    "antwoord": "Nee, ik ben gewoon de staatssecretaris INW die ik schoof werd gelijk natuurlijk MP"
+   },
+   {
+    "vraag": "Hebt u de afgelopen negen maanden wel eens spijt gehad als haren op uw hoofd?",
+    "antwoord": "Nee, dat niet. Want waarom ik ja heb gezegd, dat is omdat ik natuurlijk altijd echt grote verhalen heb gemaakt, ook voor bewindslieden die ik diende."
+   },
+   {
+    "vraag": "Maar ze moesten in de spits wel vaker staan. En daar zijn de normen over schreden. Gaat uw straf uitdelen is dan natuurlijk de eerst voor de hand liggende vraag.",
+    "antwoord": "Nou nee, nog niet gelijk. Maar één, laten we inderdaad blij zijn dat er meer mensen met de trein gaan."
+   },
+   {
+    "vraag": "Ja, maar toch even terug naar mijn vraag, weet u me nog trouwens?",
+    "antwoord": "Zeker of ik een boete ga uitdelen. Zeker."
+   },
+   {
+    "vraag": "Wouter Koolmees, je krijgt van mij geen boete, kunt u dat dan zeggen?",
+    "antwoord": "Nee, dat ga ik ook niet zeggen, want we hebben echt een proces afgesproken."
+   },
+   {
+    "vraag": "Toen in de zomer werd al meteen geroepen dat dit moeten we misschien wel vaker doen. Vindt u dat ook?",
+    "antwoord": "Nou, ik heb gezegd, we leren van dit ticket."
+   }
+  ],
+  "aandringen": [
+   "Ja, proberen we ook al jaren.",
+   "Ja, maar toch even terug naar mijn vraag, weet u me nog trouwens?"
+  ],
+  "knik": [
+   "Nee, dat begrijp ik.",
+   "Goed, een boete hangt dus nog steeds boven de markt."
+  ]
+ },
+ "25740": {
+  "jij": "Dilan Yeşilgöz, vicepremier",
+  "intro": "we hebben een mooie uitzending, want we hebben vandaag de twee vicepremiers samen aan tafel.",
+  "paren": [
+   {
+    "vraag": "Zou u vinden dat er een spoedwet moet komen, daar zijn jullie goed in, tegenwoordig in Den Haag spoedwetten, om ervoor te zorgen dat dit soort gevoelige vitale infrastructurele informatie niet meer zomaar voor iedereen opvraagbaar moet kunnen zijn?",
+    "antwoord": "Nou, kijk, als daar nieuwe wetgeving voor nodig is, moet je dat doen."
+   },
+   {
+    "vraag": "Maar het kwam wel met een prijs, want er was behoorlijk wat politiek wisselgeld voor nodig in de vorm van miljoenen aan cadeautjes die dit kabinet aan de oppositie moest weggeven.",
+    "antwoord": "Nou, weggeven vind ik een hele vervelende term."
+   },
+   {
+    "vraag": "Tot hoeveel miljoen telt dat op?",
+    "antwoord": "Veel geld, veel geld. Ik weet niet uit mijn hoofd hoeveel miljoen, maar wel veel geld."
+   },
+   {
+    "vraag": "Hij zegt, het moment komt dichterbij dat er extra maatregelen nodig zijn. Wanneer is wat u betreft dan dat moment? Want u gaat er als partijleider over.",
+    "antwoord": "daar gaat de Kamer echt over en de minister, dat is het debat dat er plaatsvindt."
+   },
+   {
+    "vraag": "Ik ken de VVD niet als een partij die zich met het eten van mensen bemoeit. Dat is toch vrijheid, blijheid, sinds wanneer zijn jullie moralistische partij geworden die bepaalt wat mensen mogen eten of",
+    "antwoord": "Dit hebben we afgesproken."
+   },
+   {
+    "vraag": "Trump heeft gezegd vandaag dat er een kerstbestand aan zit. Ja. Gelooft u erin eigenlijk?",
+    "antwoord": "Ik hoop het. Dat kan ik alleen maar zeggen."
+   }
+  ],
+  "aandringen": [
+   "Nee, maar toch even het antwoord op mijn vraag.",
+   "Wettelijk verplicht, u bent de wetgever.",
+   "Maar ongebruikte stap is het wel."
+  ],
+  "knik": [
+   "Oké, goed."
+  ]
+ },
+ "25032": {
+  "jij": "David van Weel, minister van Justitie en Veiligheid",
+  "intro": "En meneer Van Wil, ik zag bij de openings ronde op het grote podium in de grote zaal dat jullie eigenlijk kijken naar een Scandinavisch model",
+  "paren": [
+   {
+    "vraag": "Wie bewaakt mijn supermarkten? Is dat de politie, zijn dat de mensen van defensie? Waar is het plan?",
+    "antwoord": "Er is niet één plan. Dat is de ongemakkelijke werkelijkheid."
+   },
+   {
+    "vraag": "Maar wie staat er straks bij de supermarkt? Is dat een agent, is dat een soldaat, om het mij even plat te zeggen?",
+    "antwoord": "Nou, in dat scenario waar we het nu over hebben, zal het denkbaar zijn dat bijvoorbeeld Defensie er vandoor is"
+   },
+   {
+    "vraag": "Wie gaat er nou uiteindelijk namens het kabinet over, die weerbaarheid? Wie is dat?",
+    "antwoord": "Nou, dat doen we gezamenlijk, ik, samen met de minister van Defensie."
+   },
+   {
+    "vraag": "Wordt het echt een soort nationale rampen oefening waarbij het land op zwart gaat, iedereen vrij en iedereen moet dan maar Zorgen dat hij overeind blijft?",
+    "antwoord": "Nee, hoe meer mensen we kunnen betrekken hoe beter, want oefenen helpt"
+   },
+   {
+    "vraag": "Nou ja, het zou misschien wel helpen bij het gevoel van urgentie.",
+    "antwoord": "Ja, maar dat kunnen we ook op een andere manier creëren."
+   }
+  ],
+  "aandringen": [
+   "Maar is het niet zo dat een Nederlander een burger lang wil weten dit is het aanspreekpunt, dit is het boegbeeld, dit is de leider?"
+  ],
+  "knik": [
+   "Juist, goed."
+  ],
+  "slot": "Hartelijk dank voor uw aanwezigheid."
+ }
+}

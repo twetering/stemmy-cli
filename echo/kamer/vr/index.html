@@ -32,7 +32,7 @@
   @keyframes drijf { to { transform:translate(3%, -2%) scale(1.06); } }
   #kop { width:min(1100px,92vw); height:clamp(90px,15vw,190px); display:block; margin:0 0 3.5vh; }
   h1 { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
-  #modi { display:grid; grid-template-columns:repeat(3, 1fr); gap:clamp(8px,1.1vw,16px); width:min(1280px,100%); }
+  #modi { display:grid; grid-template-columns:repeat(4, 1fr); gap:clamp(8px,1.1vw,16px); width:min(1280px,100%); }
   body:not(.lab) #modi { grid-template-columns:repeat(4, 1fr); width:min(1280px,100%); }
   @media (max-width:900px) { body:not(.lab) #modi { grid-template-columns:1fr 1fr; } }
   #voor { margin:0 0 -.6vh; font-size:clamp(11px,1vw,14px); letter-spacing:.9em; text-transform:uppercase; color:var(--dim); font-weight:200; padding-left:.9em; }
@@ -94,12 +94,13 @@
   <p id="stelling" data-tekst="stelling">Een parlement dat zichzelf herhaalt, gebouwd uit duizenden echte fragmenten uit de Tweede Kamer. Wat jij zegt, zoekt het archief op en roept het terug, in de stemmen van Kamerleden. Zet een koptelefoon op en stap de zaal in.</p>
   <p id="labnaam">speeltuin · experimenten</p>
   <div id="modi">
-    <button class="modus" data-modus="katheder" style="background-image:url(/kamer/vr/beeld/spreken.jpg)"><span>Spreken</span></button>
-    <button class="modus" data-modus="archief" style="background-image:url(/kamer/vr/beeld/dwalen.jpg)"><span>Dwalen</span></button>
     <button class="modus" data-modus="gehoor" style="background-image:url(/kamer/vr/beeld/luisteren.jpg)"><span>Luisteren</span></button>
+    <button class="modus" data-modus="katheder" style="background-image:url(/kamer/vr/beeld/spreken.jpg)"><span>Spreken</span></button>
     <button class="modus" data-modus="ontwijk" style="background-image:url(/kamer/vr/beeld/ontwijk.jpg?v=2)"><span>Ontwijken</span></button>
+    <button class="modus" data-modus="archief" style="background-image:url(/kamer/vr/beeld/dwalen.jpg)"><span>Herbeleven</span></button>
     <button class="modus" data-modus="aanzet" style="background-image:url(/kamer/vr/beeld/aanzet.jpg?v=2)"><span>Aanzetten</span></button>
     <button class="modus" data-modus="zomer" style="background-image:url(/kamer/vr/beeld/zomer.jpg?v=2)"><span>Uitstellen</span></button>
+    <button class="modus" data-modus="talkshow" style="background-image:url(/kamer/vr/beeld/aanschuiven.jpg)"><span>Aanschuiven</span></button>
   </div>
   <div id="onder">
     <button id="mic" class="rond" type="button" title="microfoon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span id="micstaat">microfoon</span></button>
@@ -115,7 +116,7 @@
   <div>
     <h2 data-tekst="info_titel">De Tweede Echokamer</h2>
     <p data-tekst="info_intro">Een echokamer is een ruimte waarin je vooral terughoort wat je zelf al dacht. Deze is gebouwd uit duizenden echte fragmenten uit de plenaire zaal van de Tweede Kamer: wat jij zegt, zoekt het archief op en roept het terug, met de stemmen van Kamerleden. Je hoort hoe een parlement klinkt dat zichzelf herhaalt, en hoe snel jouw stem daarin meeklinkt.</p>
-    <p data-tekst="info_ervaringen"><b>Spreken</b> Je staat achter het spreekgestoelte. Wat je zegt, komt uit de bankjes terug. <b>Dwalen</b> Loop door een wolk van uitspraken, geordend op onderwerp, soort zin of fractie. <b>Luisteren</b> Iedereen praat door elkaar. Vind die ene stem, of hoor je of iets van links of van rechts komt? <b>Ontwijken</b> Vragen vliegen op je af. Ontwijk ze met je lijf en met de zinnen waarmee ministers het altijd doen.</p>
+    <p data-tekst="info_ervaringen"><b>Luisteren</b> Iedereen praat door elkaar. Vind die ene stem, of hoor je of iets van links of van rechts komt? <b>Spreken</b> Je staat achter het spreekgestoelte. Wat je zegt, komt uit de bankjes terug. <b>Ontwijken</b> Vragen vliegen op je af. Ontwijk ze met je lijf en met de zinnen waarmee ministers het altijd doen. <b>Herbeleven</b> Wat in de zaal gezegd is, gaat nooit meer weg: het blijft in het archief en in de taal die we delen. Dwaal door flarden van herinneringen, geordend op onderwerp, soort zin of fractie.</p>
     <p data-tekst="info_koptelefoon"><b>Zet een koptelefoon op.</b> De stemmen komen uit de zaal om je heen: links, rechts, achter je, ver weg. Op speakers is het een kakofonie; met een koptelefoon hoor je waar iemand zit.</p>
     <p data-tekst="info_quest"><b>In de Quest</b> · trigger: kiezen · knijpen: vastpakken · A of X ingedrukt: spreken · B of Y: menu · linkerstick: lopen · rechterstick: draaien. Bij je controllers verschijnen steeds even de knoppen die je nodig hebt.</p>
     <p data-tekst="info_scherm"><b>Op een scherm</b> · slepen: rondkijken · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>: lopen · klikken: kiezen · <kbd>spatie</kbd>: spreken · <kbd>M</kbd>: menu · <kbd>Esc</kbd>: terug.</p>
@@ -124,7 +125,7 @@
     <p class="alleenlab" data-tekst="info_speeltuin"><b>In de speeltuin</b> gaat dat niet altijd zo. <b>Leen je stem</b> (bij Spreken) stuurt één korte opname naar ElevenLabs: vier stemmen in de zaal zeggen jouw zin na, in jouw tempo maar in hun eigen klank. Het zijn bestaande ElevenLabs-stemmen; echte Kamerleden worden nooit nagemaakt. De <b>coach</b> bij Aanzetten stuurt je opname naar OpenAI voor een tip. En wie het verstaan-vinkje uitzet, verstaat via ElevenLabs.</p>
 
     <p><span data-tekst="info_stemmen"><b>De stemmen</b> zijn allemaal echt: Debat Direct, via gehoord.de, automatisch getranscribeerd en geknipt. Niets is nagemaakt of ingesproken.</span> <span id="stand">laden…</span></p>
-    <p><a href="/web">webversie</a> · <a href="/tafel/">De Tafel</a> · <a href="/kamer/lab/" class="nietlab">speeltuin (experimenten)</a><a href="/kamer/vr/" class="alleenlab">publieke versie</a></p>
+    <p><a href="/web">webversie</a> · <a href="/tafel/">De Tafel</a> · <a href="/kamer/lab/" class="nietlab">speeltuin (experimenten)</a><a href="/kamer/vr/" class="alleenlab">publieke versie</a><span class="alleenlab"> · <a href="/kamer/lab/elders">elders (Bundestag, Amsterdam)</a></span></p>
   </div>
 </div>
 <div id="hud" hidden></div>

@@ -48,6 +48,11 @@ from . import gehoord, knip, meten, oor, stemleen, teksten
 
 from .vlag import LR
 
+try:                     # speeltuin: Aanschuiven (talkshow.py) en Elders (bronnen/); weghalen mag, dan zijn die paden gewoon 404
+    from . import bronnen as _bronnen, talkshow as _talkshow
+except Exception:
+    _bronnen = _talkshow = None
+
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 NL = ZoneInfo("Europe/Amsterdam")
@@ -690,6 +695,15 @@ class H(BaseHTTPRequestHandler):
                 inhoud = teksten.vul_in(bestand.read_text()).encode() if rel == "index.html" else bestand.read_bytes()
                 return self._send(200, inhoud, VR_SOORTEN[bestand.suffix], {"Cache-Control": cache})
             return self._send(404, {})
+        if _bronnen and (p.startswith("/kamer/elders/") or p == "/kamer/lab/elders"):      # speeltuin: Elders (bronnen/)
+            if p == "/kamer/elders/zoek" and self._te_vaak():
+                return self._send(429, {"fout": "even op adem komen"})
+            r = _bronnen.route(p, q)
+            if r:
+                return self._send(r[0], r[1], r[2], {"Cache-Control": "max-age=86400" if r[2] == "audio/mpeg" else "no-cache", "X-Robots-Tag": "noindex"})
+        if p.startswith("/kamer/talkshow/") and _talkshow:     # speeltuin: Aanschuiven (talkshow.py, los weg te halen)
+            r = _talkshow.route(p)
+            return self._send(200, r[0], r[1], {"Cache-Control": "no-cache" if r[1].endswith("json") else "max-age=86400"}) if r else self._send(404, {})
         if u.path in ("/tafel", "/tafel/"):
             if u.path == "/tafel":
                 return self._send(302, b"", "text/plain", {"Location": "/tafel/"})

@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Elders · Echokamer speeltuin</title>
+<style>
+  @font-face { font-family:"Geist"; src:url(/kamer/vr/lib/geist.ttf) format("truetype"); font-weight:100 900; }
+  :root { --ink:#e9e6df; --dim:#7d7a74; --faint:#22252c; --bg:#040509; --goud:#e8c87a; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font-family:"Geist",system-ui,sans-serif; font-weight:300; -webkit-font-smoothing:antialiased; }
+  main { max-width:760px; margin:0 auto; padding:7vh 6vw 10vh; }
+  .kop { font-size:11px; letter-spacing:.5em; text-transform:uppercase; color:var(--goud); opacity:.75; margin:0 0 1.2em; }
+  h1 { font-weight:200; letter-spacing:.42em; text-transform:uppercase; font-size:clamp(22px,3.4vw,34px); margin:0 0 .8em; }
+  h2 { font-weight:300; letter-spacing:.3em; text-transform:uppercase; font-size:12px; color:var(--dim); margin:3.2em 0 1.1em; }
+  p { color:#a9a59c; line-height:1.8; font-size:14px; margin:0 0 1em; }
+  form { display:flex; gap:10px; }
+  input { flex:1; font:inherit; font-size:16px; color:var(--ink); background:#0b0d12; border:1px solid var(--faint); border-radius:999px; padding:12px 18px; outline:none; }
+  input:focus { border-color:#4a4f5a; }
+  button { font:inherit; color:var(--dim); background:none; cursor:pointer; border:1px solid var(--faint); border-radius:999px; padding:10px 18px;
+    font-size:12px; letter-spacing:.2em; text-transform:uppercase; transition:color .3s, border-color .3s; }
+  button:hover, button:focus-visible { color:var(--ink); border-color:#4a4f5a; outline:none; }
+  button.speelt { color:var(--goud); border-color:rgba(232,200,122,.45); }
+  .tips { margin-top:12px; display:flex; flex-wrap:wrap; gap:8px; }
+  .tips button { text-transform:none; letter-spacing:.04em; font-size:13px; padding:6px 14px; }
+  #stemmen { margin-top:22px; min-height:40px; }
+  .stem { display:flex; align-items:center; gap:12px; font-size:13px; color:var(--dim); padding:5px 0; opacity:.35; transition:opacity .5s, color .5s; }
+  .stem.aan { opacity:1; color:var(--ink); }
+  .stip { width:8px; height:8px; border-radius:50%; background:currentColor; flex:none; }
+  .paren { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .paren button { text-transform:none; letter-spacing:.03em; font-size:13px; text-align:left; border-radius:10px; padding:12px 14px; line-height:1.5; }
+  .paren small { display:block; color:#5d5a55; }
+  audio { width:100%; margin:6px 0 14px; filter:invert(.9) hue-rotate(180deg); opacity:.75; }
+  .noot { font-size:12.5px; color:#6f6b64; }
+  a { color:var(--ink); }
+</style>
+</head>
+<body>
+<main>
+  <p class="kop">speeltuin · proef</p>
+  <h1>Elders</h1>
+  <p>Hetzelfde principe, een ander parlement. Wat je roept, zoekt het archief op en roept het terug, in de stemmen van wie het daar zei. Zet een koptelefoon op.</p>
+
+  <h2>Roep in de Bundestag</h2>
+  <form id="roep"><input id="woord" placeholder="een woord of zin, in het Duits" autocomplete="off"><button>roep</button></form>
+  <div class="tips" id="tips"></div>
+  <div id="stemmen"></div>
+  <p class="noot">Open Parliament TV: alle toespraken in de Bundestag sinds 2009, per zin getimed, met het beeld van de Bundestag zelf. Geen kosten, geen transcriptie nodig: de zin wordt live uit de video geknipt.</p>
+
+  <h2>Dezelfde zin, twee parlementen</h2>
+  <p>Links de Tweede Kamer, rechts de Bundestag. De formules zijn grensoverschrijdend.</p>
+  <div class="paren" id="paren"></div>
+
+  <h2>Uit de proeven</h2>
+  <p><b>Amsterdam, gemeenteraad</b> · een minuut uit een raadsvergadering (Notubiz: de hele vergadering als video, zonder transcript; verstaan kost ongeveer 12 cent per uur).</p>
+  <audio controls preload="none" src="/kamer/elders/proef/amsterdam_raad_60s"></audio>
+  <p><b>Bundestag</b> · de eerste proef: ‘Gute Frage’.</p>
+  <audio controls preload="none" src="/kamer/elders/proef/bundestag_gute_frage"></audio>
+  <p class="noot"><b>Europees Parlement</b> (Brussels Live van Wollaars): transcripten per spreker met tijden, en elke tolkentaal als eigen geluidsspoor. Het geluid van oudere zittingen konden we nog niet ophalen; dat is een vraag voor Wollaars. <b>Lagerhuis</b> en <b>Amerikaanse Senaat</b>: tijdcodes zijn er, het geluid is lastiger. Zie het document ‘Echokamer elders’.</p>
+  <p class="noot"><a href="/kamer/lab/">terug naar de speeltuin</a></p>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let ac, galm;
+function audio() {
+  if (ac) return ac.resume();
+  ac = new AudioContext();
+  galm = ac.createConvolver(); const n = ac.sampleRate * 2.6, b = ac.createBuffer(2, n, ac.sampleRate);
+  for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 3.2) * .5; }
+  galm.buffer = b; const g = ac.createGain(); g.gain.value = .35; galm.connect(g).connect(ac.destination);
+}
+async function buf(url) { const r = await fetch(url); if (!r.ok) throw r.status; return ac.decodeAudioData(await r.arrayBuffer()); }
+function speel(b, pan, nat = .5, over = 0) {
+  const s = ac.createBufferSource(); s.buffer = b;
+  const p = ac.createStereoPanner(); p.pan.value = pan; const g = ac.createGain(); g.gain.value = .9; const w = ac.createGain(); w.gain.value = nat;
+  s.connect(g).connect(p).connect(ac.destination); g.connect(w).connect(galm);
+  s.start(ac.currentTime + over); return s;
+}
+let ronde = 0;
+async function roep(w) {
+  audio(); const mijn = ++ronde;
+  $("stemmen").innerHTML = '<div class="stem aan">zoeken…</div>';
+  const r = await fetch(`/kamer/elders/zoek?bron=bundestag&w=${encodeURIComponent(w)}`).then(r => r.json()).catch(() => ({ fout: "offline" }));
+  if (mijn !== ronde) return;
+  if (r.fout || !r.stemmen?.length) { $("stemmen").innerHTML = `<div class="stem aan">${r.fout ? "even niet" : "niemand zei het zo"}</div>`; return; }
+  $("stemmen").innerHTML = r.stemmen.map((s, i) => `<div class="stem" id="s${i}"><span class="stip"></span>${s.spreker || "?"}${s.partij ? " · " + s.partij : ""} · ${s.datum.slice(0, 4)}</div>`).join("");
+  const bufs = r.stemmen.map(s => buf(`/kamer/elders/clip/bundestag/${s.id}`).catch(() => null));
+  let t = 0;
+  for (const [i, p] of bufs.entries()) {
+    const b = await p; if (mijn !== ronde) return; if (!b) continue;
+    const pan = Math.max(-1, Math.min(1, (i % 2 ? 1 : -1) * (.25 + Math.random() * .6)));
+    speel(b, pan, .45, 0); const el = $("s" + i); el.classList.add("aan"); setTimeout(() => el.classList.remove("aan"), b.duration * 1000);
+    t = Math.min(b.duration * .75, 3.2); await new Promise(z => setTimeout(z, t * 1000 + 250));
+  }
+}
+$("roep").addEventListener("submit", e => { e.preventDefault(); const w = $("woord").value.trim(); if (w) roep(w); });
+const TIPS = ["Gute Frage", "Darauf komme ich zurück", "Klimawandel", "Wirtschaft", "Ich bin nicht zuständig", "Herr Präsident", "Unverschämtheit", "Zwischenfrage"];
+$("tips").innerHTML = TIPS.map(t => `<button type="button">${t}</button>`).join("");
+$("tips").addEventListener("click", e => { if (e.target.tagName === "BUTTON") { $("woord").value = e.target.textContent; roep(e.target.textContent); } });
+
+// links de Kamer (via de Echokamer zelf), rechts de Bundestag
+const PAREN = [["goede vraag", "gute Frage"], ["daar kom ik op terug", "darauf komme ich zurück"], ["dank u wel voorzitter", "vielen Dank, Herr Präsident"],
+  ["ik ben het daar niet mee eens", "da widerspreche ich"], ["klimaatverandering", "Klimawandel"], ["schandalig", "skandalös"]];
+$("paren").innerHTML = PAREN.map(([nl, de], i) => `<button type="button" data-i="${i}">${nl}<small>${de}</small></button>`).join("");
+$("paren").addEventListener("click", async e => {
+  const knop = e.target.closest("button"); if (!knop) return; audio(); const mijn = ++ronde;
+  const [nl, de] = PAREN[+knop.dataset.i]; knop.classList.add("speelt");
+  const [a, b] = await Promise.all([
+    fetch(`/kamer/zoek?w=${encodeURIComponent(nl)}&bron=elders`).then(r => r.json()).then(r => [...(r.stemmen || []), ...(r.ketting || []).flatMap(k => k.stemmen || [])][0]?.id).then(id => id ? buf(`/kamer/clip/${id}`) : null).catch(() => null),
+    fetch(`/kamer/elders/zoek?bron=bundestag&w=${encodeURIComponent(de)}`).then(r => r.json()).then(r => r.stemmen?.[0]?.id).then(id => id ? buf(`/kamer/elders/clip/bundestag/${id}`) : null).catch(() => null),
+  ]);
+  if (mijn !== ronde) return;
+  let d = 0;
+  if (a) { speel(a, -.75, .35); d = a.duration; }
+  if (b) { speel(b, .75, .35, a ? Math.min(a.duration, 1.2) + .3 : 0); d = Math.max(d, b.duration + (a ? 1.5 : 0)); }
+  setTimeout(() => knop.classList.remove("speelt"), Math.max(800, d * 1000));
+});
+</script>
+</body>
+</html>

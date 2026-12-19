@@ -2,7 +2,7 @@
 //
 // Drie modi in één zaal van lijnen die alleen oplichten waar geluid ze raakt (echolocatie):
 //   katheder  SPREKEN: achter het spreekgestoelte; roep iets, zeg een zin, of houd langzaam een speech
-//   archief   DWALEN: alle uitspraken als sterren, in ordeningen (onderwerp, zinnen, partijen; gevoel, tijd)
+//   archief   HERBELEVEN (was Dwalen): alle uitspraken als sterren, in ordeningen (onderwerp, zinnen, partijen; gevoel, tijd)
 //   gehoor    LUISTEREN: 150 figuren in het donker; zoek de stem, of: links of rechts?
 //   ontwijk · aanzet · zomer  de drie spelen (NEEN, VOORZITTER · DE AANZET · NA DE ZOMER): zie spelen.js
 //
@@ -1429,7 +1429,7 @@ const G = {
 //  de drie spelen (spelen.js) en het slot: na afloop nog eens, of terug
 // ═════════════════════════════════════════════════════════════════════
 const slotPaneel = new Paneel(.7, .13, 1024); slotPaneel.rand = false;
-const SP = maakSpelen({
+const DEEL = {
   pakket: () => pakket, modus: () => modus, bezig: () => bezig, nieuw: () => ++bezig, start: m => start(m), bouwMenu: () => bouwMenu(),
   zetels, figuren, figurenReset, zetelVan, lrKleur, normT, lijkt, wijsStraal, GEEST_VORM, C, KATHEDER,
   toonZaal() { zaal.visible = true; knop.visible = false; lamp.visible = false; lessenaar.m.visible = false; monitor.material.opacity = 0; intro.m.visible = false; },
@@ -1441,18 +1441,23 @@ const SP = maakSpelen({
       { tekst: "LOBBY", actie: () => { slotPaneel.m.visible = false; stoppen(); } }], 20, 100, { W: 1024 }));
     setTimeout(() => { if (modus !== welk) return; slotPaneel.m.position.copy(voorJe(1.15, -.48)); kijkNaar(slotPaneel.m); slotPaneel.m.visible = true; }, 2500);
   },
-});
+  verbergZaal() { DEEL.toonZaal(); zaal.visible = false; },
+};
+const SP = maakSpelen(DEEL);
 
 // ═════════════════════════════════════════════════════════════════════
 //  het polsmenu, de hints, en de verbinding met de motor
 // ═════════════════════════════════════════════════════════════════════
 const MODI = { katheder: K, archief: A, gehoor: G, ontwijk: SP.ontwijk, aanzet: SP.aanzet, zomer: SP.zomer };
-const NAMEN = { katheder: "SPREKEN", archief: "DWALEN", gehoor: "LUISTEREN", ontwijk: "ONTWIJKEN", aanzet: "AANZETTEN", zomer: "UITSTELLEN" };
+// speeltuin: AANSCHUIVEN (de talkshowtafel) staat in een eigen bestand; weg = de tegel verdwijnt, de rest werkt door
+if (kern.LAB) import("/kamer/vr/aanschuif.js").then(x => { MODI.talkshow = x.maakAanschuiven(DEEL); window.ek && (window.ek.T = MODI.talkshow); })
+  .catch(() => document.querySelector('[data-modus="talkshow"]')?.remove());
+const NAMEN = { gehoor: "LUISTEREN", katheder: "SPREKEN", archief: "HERBELEVEN", ontwijk: "ONTWIJKEN", aanzet: "AANZETTEN", zomer: "UITSTELLEN", talkshow: "AANSCHUIVEN" };
 function bouwMenu() {
   if (!modus) return;
   const m = MODI[modus], k = [];
-  const rijen = kern.LAB ? [["katheder", "archief", "gehoor"], ["ontwijk", "aanzet", "zomer"]] : [["katheder", "archief"], ["gehoor", "ontwijk"]];
-  rijen.forEach((r, i) => k.push(...rij(r.map(x => ({ tekst: NAMEN[x], gekozen: modus === x, actie: () => start(x) })), 118 + i * 84, 74)));
+  const rijen = kern.LAB ? [["gehoor", "katheder", "ontwijk", "archief"], ["aanzet", "zomer", "talkshow"]] : [["gehoor", "katheder"], ["ontwijk", "archief"]];
+  rijen.forEach((r, i) => k.push(...rij(r.filter(x => MODI[x]).map(x => ({ tekst: NAMEN[x], gekozen: modus === x, actie: () => start(x) })), 118 + i * 84, 74)));
   if (m.menuRij) k.push(...rij(m.menuRij(), 300, 76));
   const r2 = m.menuRij2?.(); if (r2) k.push(...rij(r2, 386, 76));
   k.push(...rij([{ tekst: "OPNIEUW", actie: () => start(modus) }, { tekst: "LOBBY", actie: () => stoppen() }], 472, 76));
@@ -1483,6 +1488,7 @@ const HINTS = {
   ontwijk: { left: [["lijf", "duik weg, stap opzij"], ["mond", "zeg je antwoord"]], right: [["trigger", "kies een antwoord"], ["B", "menu"]] },
   aanzet: { left: [["mond", "zeg de aanzet"]], right: [["trigger", "zonder microfoon"], ["B", "menu"]] },
   zomer: { left: [["knijp", "houd je vast"], ["mond", "roep om hulp"]], right: [["knijp", "houd je vast"], ["omhoog", "trek je op"]] },
+  talkshow: { left: [["mond", "antwoord, of zwijg"]], right: [["B", "menu"]] },
 };
 
 // ═════════════════════════════════════════════════════════════════════
@@ -1498,12 +1504,12 @@ async function start(m) {
   if (!MAG(m)) m = "katheder";
   meetEinde(modus === m ? "opnieuw" : "wissel");
   meetModus.m = m; meetModus.t = performance.now(); kern.meetStand.modus = m; kern.meetStand.meters = 0;
-  const SFEER = { katheder: ["zaal", .16], archief: ["dwalen", .12], gehoor: ["zaal", .09], ontwijk: ["spanning", .09], aanzet: ["zaal", .14], zomer: [null] };
+  const SFEER = { katheder: ["zaal", .16], archief: ["dwalen", .12], gehoor: ["zaal", .09], ontwijk: ["spanning", .09], aanzet: ["zaal", .14], zomer: [null], talkshow: ["zaal", .1] };
   queueMicrotask(() => kern.sfeer(...(SFEER[m] || [null])));
   kern.meet("modus_start", { modus: m });
   audio();
   if (modus) MODI[modus].stop?.();
-  // de geesten horen bij Luisteren en de spelen; Spreken en Dwalen beginnen zonder (Dwalen is alleen de ruimte van uitspraken)
+  // de geesten horen bij Luisteren en de spelen; Spreken en Herbeleven beginnen zonder (Herbeleven is alleen de ruimte van uitspraken)
   if (m === "archief" || m === "katheder") for (const f of figuren) f.g.visible = false;
   modus = m; ++bezig; opname = null;
 
@@ -1518,7 +1524,7 @@ async function start(m) {
   setTimeout(() => { if (bezig === mijn && modus === m && !/^#(beeld|film)/.test(location.hash)) stof(NAMEN[m], voorJe(4.5, m === "zomer" ? 2.6 : 1.0), { hoogte: .34, duur: 2.4 }); }, 650);
   await MODI[m].begin();
 }
-const MET_MIC = new Set(["katheder", "ontwijk", "aanzet", "zomer"]);
+const MET_MIC = new Set(["katheder", "ontwijk", "aanzet", "zomer", "talkshow"]);
 // publiek alleen wat af is; de rest staat in de speeltuin (/kamer/lab/)
 const PUBLIEK = ["katheder", "archief", "gehoor", "ontwijk"], MAG = m => kern.LAB || PUBLIEK.includes(m);
 if (!kern.LAB) for (const b of document.querySelectorAll("[data-modus]")) if (!MAG(b.dataset.modus)) b.remove();
@@ -1602,6 +1608,7 @@ async function laden() {
 }
 // #beeld=katheder|archief|gehoor|ontwijk|aanzet|zomer: zonder lobby een plaatje van die ruimte, voor de tegels op de landingspagina
 async function beeld(m) {
+  for (let i = 0; i < 60 && !MODI[m]; i++) await wacht(100);        // Aanschuiven laadt los (speeltuin)
   $("lobby").hidden = true; start(m); await wacht(900); verbergMenu(); hintTekst.left = []; hintTekst.right = []; toonHints(0);
   U.uBasis.value = .16; kern.kijkOmlaag(-.08);
   if (m === "katheder") {
@@ -1610,7 +1617,7 @@ async function beeld(m) {
     toonInZaal(r); zweef.material.opacity = .95; kijkNaar(zweef); puls(r.plek.pos, 2.4);
   }
   if (m === "archief") { A.ordening("zinnen"); await wacht(5000); kern.rig.position.add(V(0, 3.2, 6)); kern.kijkOmlaag(-.32); }
-  if (["ontwijk", "aanzet", "zomer"].includes(m)) kern.actiefSpel.aan = true;     // de spelen leven van hun klok
+  if (["ontwijk", "aanzet", "zomer", "talkshow"].includes(m)) kern.actiefSpel.aan = true;     // de spelen leven van hun klok
   if (m === "ontwijk") {         // drie vragen in de lucht, op weg naar jou
     const O = SP.ontwijk; for (let i = 0; i < 60 && O.fase !== "vragen"; i++) await wacht(250); U.uBasis.value = .1; kern.kijkOmlaag(.05);
     O.t0 = kern.klok() - 40; O.volgende = 1e9; O.zet0 = 1e9; await wacht(3500);
@@ -1620,6 +1627,7 @@ async function beeld(m) {
     for (let i = 0; i < 120 && !(O.proj.length === 3 && Math.min(...O.proj.map(p => p.f)) > .42); i++) await wacht(40);
     O.fase = "foto";      // stilzetten, midden in de vlucht
   }
+  if (m === "talkshow") { await wacht(1800); MODI.talkshow?.foto?.(); await wacht(1600); }
   if (m === "aanzet") { SP.aanzet.dirigent(); await wacht(2500); U.uBasis.value = .12; kern.kijkOmlaag(-.02); }
   if (m === "zomer") { await wacht(4000); U.uBasis.value = .07; kern.kijkOmlaag(.62); SP.zomer.verstrijk(7, "na de zomer"); await wacht(2600); }
   if (m === "gehoor") {
