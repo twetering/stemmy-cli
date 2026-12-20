@@ -28,7 +28,7 @@ SOORTEN = {"sessie", "modus_start", "modus_einde", "bril", "mic", "spraak", "spe
 VELDEN = {"s", "t", "m", "vr", "modus", "sec", "meters", "hoe", "aan", "hz", "staat", "woorden", "live", "tekst", "wat", "missers",
           "stem", "spel", "knop", "fps", "traag", "waar", "xr", "mic", "spraak", "b", "h", "ref", "eigen",
           "score", "ms", "bron", "verwacht", "gehoord"}
-MODI = {"gehoor": "Luisteren", "katheder": "Spreken", "ontwijk": "Ontwijken", "archief": "Herbeleven", "aanzet": "Aanzetten", "zomer": "Uitstellen", "talkshow": "Aanschuiven"}
+MODI = {"gehoor": "Luisteren", "katheder": "Spreken", "ontwijk": "Ontwijken", "archief": "Herbeleven", "aanzet": "Aanzetten", "zomer": "Na de zomer (oud)", "klok": "Uitstellen", "talkshow": "Aanschuiven"}
 
 
 def _zout() -> bytes:

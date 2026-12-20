@@ -40,6 +40,11 @@
   "wanneer": "begin Uitstellen (lab)",
   "tekst": "Je hangt. Roep om hulp. De minister komt erop terug. Na de zomer."
  },
+ "voor_klok": {
+  "stem": "beller",
+  "wanneer": "begin Uitstellen, de klok (lab)",
+  "tekst": "Je bent minister. Het is bijna zomerreces. Ze willen beloftes. Geef ze niets. Zeg: na de zomer."
+ },
  "na_gehoor": {
   "stem": "beller",
   "wanneer": "Luisteren: na de derde gevonden stem",
@@ -204,5 +209,10 @@
   "stem": "binnen",
   "wanneer": "Epiloog: slot",
   "tekst": "Alles wat we zeiden is er nog. Alleen wij niet."
+ },
+ "d_zomer": {
+  "stem": "binnen",
+  "wanneer": "De klok: na de hamer, in het reces",
+  "tekst": "Zomer. Niemand vraagt iets."
  }
 }
