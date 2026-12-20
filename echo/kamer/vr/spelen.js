@@ -291,13 +291,13 @@ export function maakSpelen(X) {
       }
       // eerst één vraag (ontwijken met je lijf gaat nog), dan twee, drie; dan salvo's van vier tegelijk: zonder woorden red je het niet
       const verstreken = nu - this.t0;
-      const tegelijk = verstreken < 20 ? 1 : verstreken < 38 ? 2 : 3;
+      const tegelijk = this.opt?.val ? (verstreken < 10 ? 1 : verstreken < 25 ? 2 : verstreken < 45 ? 3 : 5) : verstreken < 20 ? 1 : verstreken < 38 ? 2 : 3;
       const D = this.opt?.duur || 100, kort = !!this.opt?.duur;
       if (nu > this.volgende && (!kort || verstreken < D - 4) && this.proj.filter(p => p.stand !== "weg").length < tegelijk) {
         this.volgende = nu + THREE.MathUtils.lerp(5, 2.2, Math.min(1, verstreken / 60)); this.lanceer();
       }
       if (nu > this.salvo && verstreken < D - 5) {
-        this.salvo = nu + 11;
+        this.salvo = nu + (this.opt?.val ? Math.max(4, 11 - verstreken / 8) : 11);
         const vrij = schud(X.figuren.filter(f => f.z.pos.z < -1.5 && !this.proj.some(p => p.fig === f)));
         const links = vrij.filter(f => f.z.pos.x < -1), rechts = vrij.filter(f => f.z.pos.x > 1), midden = vrij.filter(f => Math.abs(f.z.pos.x) <= 1);
         [links[0], midden[0], rechts[0], links[1] || rechts[1]].filter(Boolean).forEach((f, i) => setTimeout(() => this.lanceer(null, null, f, .95), i * 140));
@@ -329,6 +329,7 @@ export function maakSpelen(X) {
       }
       this.proj = this.proj.filter(p => p.stand !== "weg");
       if (nu - this.t0 > D && !this.proj.length) {
+        if (this.opt?.val) return this.val();
         if (this.opt?.fase === "vragen") { this.fase = "klaar"; lessen.m.visible = false; muur.material.opacity = 0; return X.einde(this); }
         this.naarAndersom();
       }
@@ -417,6 +418,34 @@ export function maakSpelen(X) {
         }
       }
       if (nu - this.t2 > (this.opt?.andersomDuur || 120) && !this.schot) this.eigenAntwoorden();
+    },
+    // de val (Algemene Politieke Beschouwingen): alle vragen tegelijk, de hamer, en de zaal valt om. Daarna: stil
+    async val() {
+      if (this.fase === "val") return;
+      this.fase = "val"; const m = mijn(); lessen.m.visible = false; muur.material.opacity = 0; await oor.stop();
+      const ids = schud(groep("vraag")).slice(0, 16), h = hoofd();
+      ids.forEach((id, i) => setTimeout(() => { if (m !== mijn()) return; const f = kies(X.figuren); f.m.material.opacity = .95; klinkt(id, f.z.pos.clone().add(V(0, .6, 0)), { gain: .75 + i * .03, nat: .45, puls: 1.6 }); }, i * 170));
+      for (const c of controllers) tril(c, .6, 2600);
+      await wacht(3600); if (m !== mijn()) return;
+      stilte();
+      const vz = X.zetels.find(z => z.soort === "voorzitter" && Math.abs(z.pos.x) < .1)?.pos || V(0, 1.5, 2);
+      kern.effect("hamer", vz, 1.3); puls(vz, 4); klank(h, "bonk", 1.3);
+      await wacht(700); if (m !== mijn()) return;
+      // van achter naar voren klappen de geesten om
+      const rij = [...X.figuren].sort((a, b) => a.z.pos.z - b.z.pos.z), kleur = X.zaalKleuren().map(c => c.clone());
+      for (let k = 0; k <= 50; k++) {
+        if (m !== mijn()) return;
+        rij.forEach((f, i) => { const g = THREE.MathUtils.clamp(k / 50 * 1.6 - i / rij.length * .6, 0, 1); f.g.rotation.x = -g * g * 1.4; f.m.material.opacity = .5 * (1 - g); });
+        if (k % 4 === 0) klank(kies(rij).z.pos, "bonk", .15 + Math.random() * .2);
+        X.zaalKleuren().forEach((c, i) => c.copy(kleur[i]).multiplyScalar(1 - k / 60));
+        U.uBasis.value = .03 * (1 - k / 50);
+        await wacht(50);
+      }
+      await wacht(1500); if (m !== mijn()) return;
+      X.zaalKleuren().forEach((c, i) => c.copy(kleur[i]));
+      this.fase = "klaar"; X.verbergZaal(); X.figurenReset(false);
+      kern.meet("spel", { wat: "val" });
+      X.einde(this);
     },
     async eigenAntwoorden() {
       if (this.fase !== "andersom") return;
@@ -1216,7 +1245,7 @@ export function maakSpelen(X) {
     { id: "gesprek", zeg: "we zijn in gesprek", test: /gesprek|overleg/, labels: ["in gesprek"] },
     { id: "jaar", zeg: "volgend jaar", test: /volgend jaar|eind van het jaar|einde van het jaar|kwartaal|najaar|voorjaar|later/, labels: ["volgend jaar", "eind van het jaar", "kwartaal", "voorjaar/najaar"] },
   ];
-  const KLOKDUUR = 100, KLOK_POS = V(0, 5.4, -11), STAPEL = V(0, 2.6, -12.2), RING = 1.6, RECES = Math.PI * 2 * 11 / 12;
+  const KLOKDUUR = 75, KLOK_POS = V(0, 5.4, -11), STAPEL = V(0, 2.6, -12.2), RING = 1.6, RECES = Math.PI * 2 * 11 / 12;
   const klokG = new THREE.Group(); klokG.position.copy(KLOK_POS); klokG.visible = false; scene.add(klokG);
   {
     const ring = []; for (let i = 0; i < 64; i++) { const a = i / 64 * Math.PI * 2, b = (i + 1) / 64 * Math.PI * 2; ring.push(Math.sin(a) * RING, Math.cos(a) * RING, 0, Math.sin(b) * RING, Math.cos(b) * RING, 0); }
@@ -1295,7 +1324,7 @@ export function maakSpelen(X) {
     tik(nu, dt) {
       figurenRust(nu); oor.tik(nu, dt);
       if (this.fase === "uur") {
-        const f = Math.min(1, (nu - this.t0) / KLOKDUUR);
+        const f = Math.min(1, (nu - this.t0) / (this.opt?.duur || KLOKDUUR));
         wijzer.rotation.z = -RECES * f;
         // het tikken: elke seconde, het laatste stuk twee keer zo snel, en luider met elke toezegging
         const stap = f > .88 ? .5 : 1;

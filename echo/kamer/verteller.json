@@ -138,7 +138,7 @@
  "c_oefenen": {
   "stem": "beller",
   "wanneer": "Carrière, vóór Oefenen",
-  "tekst": "Morgen is je maidenspeech. Eerst de taal. Hier zeg je geen ja. Hier zeg je: dank u wel, voorzitter. Zeg maar na wat er op je blad staat."
+  "tekst": "Morgen is je maidenspeech. Eerst de taal. Hier zeg je geen ja. Hier zeg je: dank u wel, voorzitter. Er liggen steeds vier dingen op je blad. Zeg ze hardop, zo snel als je wilt."
  },
  "c_speech": {
   "stem": "beller",
@@ -162,8 +162,18 @@
  },
  "c_uitstellen": {
   "stem": "beller",
-  "wanneer": "Carrière, vóór Uitstellen",
-  "tekst": "Bijna zomerreces. Nog één keer de zaal in. Beloof niets. Alles wat ze vragen, stel je uit. Na de zomer is er weer tijd."
+  "wanneer": "Carrière, na Aanschuiven, vóór Uitstellen (de klok)",
+  "tekst": "Dat was niet je beste avond. Dat geeft niet. Nog even, dan is het zomerreces. Beloof niets meer. Alles wat ze vragen: na de zomer."
+ },
+ "c_apb": {
+  "stem": "beller",
+  "wanneer": "Carrière, na de klok, vóór de Algemene Politieke Beschouwingen (Ontwijken met val)",
+  "tekst": "Je hebt de zomer gehaald. Al dat uitstellen: technisch heel netjes. Maar niemand vond het mooi. Na Prinsjesdag komen de Algemene Politieke Beschouwingen. En de Kamer is het uitstellen zat."
+ },
+ "c_val": {
+  "stem": "beller",
+  "wanneer": "Carrière, na de val, vóór c_einde",
+  "tekst": "Het kabinet is gevallen."
  },
  "c_einde": {
   "stem": "beller",

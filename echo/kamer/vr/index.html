@@ -33,7 +33,7 @@
   #kop { width:min(1100px,92vw); height:clamp(90px,15vw,190px); display:block; margin:0 0 3.5vh; }
   h1 { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
   #modi { display:grid; grid-template-columns:repeat(4, 1fr); gap:clamp(8px,1.1vw,16px); width:min(1280px,100%); }
-  body:not(.lab) #modi { grid-template-columns:repeat(4, 1fr); width:min(1280px,100%); }
+  body:not(.lab) #modi { grid-template-columns:repeat(3, 1fr); width:min(1080px,100%); }
   @media (max-width:900px) { body:not(.lab) #modi { grid-template-columns:1fr 1fr; } }
   #voor { margin:0 0 -.6vh; font-size:clamp(11px,1vw,14px); letter-spacing:.9em; text-transform:uppercase; color:var(--dim); font-weight:200; padding-left:.9em; }
   #stelling { max-width:40em; margin:-1.2vh 0 3.6vh; text-align:center; color:#9d998f; font-size:clamp(13px,1.05vw,15px); line-height:1.75; font-weight:300; }
@@ -56,7 +56,7 @@
   .modus:focus-visible { outline:none; }
   /* speeltuin: het startscherm, carrière of vrij spel */
   #start { display:none; flex-direction:column; align-items:center; gap:clamp(10px,1.4vw,18px); width:min(860px,100%); }
-  body.lab #start { display:flex; } body.lab:not(.vrij) #modi { display:none; } body.lab.vrij #start .carriere { display:none; }
+  body.carr #start { display:flex; } body.carr:not(.vrij) #modi { display:none; } body.carr.vrij #start .carriere { display:none; }
   body.lab #modi { grid-template-columns:repeat(3, 1fr); width:min(1080px,100%); }
   #start .carriere { width:100%; aspect-ratio:16/6.4; }
   #start .carriere span { font-size:clamp(16px,1.7vw,24px); letter-spacing:.5em; }
@@ -106,8 +106,8 @@
   <p id="stelling" data-tekst="stelling">Een parlement dat zichzelf herhaalt, gebouwd uit duizenden echte fragmenten uit de Tweede Kamer. Wat jij zegt, zoekt het archief op en roept het terug, in de stemmen van Kamerleden. Zet een koptelefoon op en stap de zaal in.</p>
   <p id="labnaam">speeltuin · experimenten</p>
   <div id="start">
-    <button class="modus carriere" id="carriere" style="background-image:url(/kamer/vr/beeld/spreken.jpg);background-position:center 38%"><span>Carrière</span><small id="carstand"></small></button>
-    <div class="rij"><button id="vrijspel" class="rond" type="button">vrij spel</button><button id="opnieuw" class="rond" type="button" hidden>carrière opnieuw</button></div>
+    <button class="modus carriere" id="carriere" style="background-image:url(/kamer/vr/beeld/spreken.jpg);background-position:center 38%"><span>Word Kamerlid</span><small id="carstand"></small></button>
+    <div class="rij"><button id="vrijspel" class="rond" type="button">vrij spel</button><button id="opnieuw" class="rond" type="button" hidden>opnieuw beginnen</button></div>
   </div>
   <div id="modi">
     <button class="modus" data-modus="gehoor" style="background-image:url(/kamer/vr/beeld/luisteren.jpg)"><span>Luisteren</span></button>

@@ -156,6 +156,7 @@ export function kijkNaar(m) { camera.getWorldPosition(_p); m.lookAt(_p); }
 // ═════════════════════════════════════════════════════════════════════
 //  geluid: binauraal (HRTF), de ruimte als galm, de luisteraar = je hoofd
 // ═════════════════════════════════════════════════════════════════════
+let wereld = null, wereldGalm = null;
 export let ac = null, uit = null, galmIn = null, ruis = null, meng = null;      // meng: alles wat je hoort (ook om op te nemen)
 export const actief = new Set();
 const buffers = new Map();
@@ -165,9 +166,11 @@ export function audio() {
   ac = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "interactive" });
   meng = ac.createGain(); meng.connect(ac.destination);
   uit = ac.createDynamicsCompressor(); uit.threshold.value = -16; uit.ratio.value = 3.5; uit.connect(meng);
+  wereld = ac.createGain(); wereld.connect(uit);           // alles behalve de verteller: wijkt als de telefoon gaat
   const galm = ac.createConvolver(); galm.buffer = impuls(bron.galm);
   galmIn = ac.createGain(); const gg = ac.createGain(); gg.gain.value = .5;
   galmIn.connect(galm).connect(gg).connect(uit);
+  wereldGalm = ac.createGain(); wereldGalm.connect(galmIn);
   // de ruimte is nooit helemaal stil: bruine ruis, ver weg
   const n = ac.sampleRate * 4, b = ac.createBuffer(2, n, ac.sampleRate);
   for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); let v = 0; for (let i = 0; i < n; i++) { v = (v + (Math.random() * 2 - 1) * .02) * .998; d[i] = v * 3; } }
@@ -204,10 +207,11 @@ export function speel(buf, pos, o = {}) {
   const p = ac.createPanner();
   p.panningModel = "HRTF"; p.distanceModel = "inverse"; p.refDistance = o.ref ?? 1.6; p.rolloffFactor = o.rolloff ?? 1; p.maxDistance = 80;
   zetPanner(p, pos);
-  b.connect(lp).connect(g).connect(p).connect(uit);
+  const verteller = o.soort === "verteller";
+  b.connect(lp).connect(g).connect(p).connect(verteller ? uit : wereld);
   camera.getWorldPosition(_p);
   const nat = ac.createGain(); nat.gain.value = (o.nat ?? .3) * (1 + pos.distanceTo(_p) / 7);
-  g.connect(nat).connect(galmIn);
+  g.connect(nat).connect(verteller ? galmIn : wereldGalm);
   const start = ac.currentTime + (o.over ?? 0);
   b.start(start, o.vanaf ?? 0, o.duur);
   const v = { bron: b, g, lp, p, nat, pos: pos.clone(), basis: o.gain ?? 1, start, eind: start + (o.duur ?? buf.duration) / (o.snelheid || 1), soort: o.soort, id: o.id };
@@ -230,11 +234,18 @@ export async function sfeer(naam, gain = .14) {
   bron.start(0, Math.random() * buf.duration * .8); g.gain.setTargetAtTime(gain, ac.currentTime, 2);
   sfeerNu = { naam, bron, g, basis: gain };
 }
+// de wereld zachter (de telefoon, een gedachte): f = 1 is gewoon, .15 is ver weg
+let dempF = 1;
+export function demp(f = 1, tc = .35) {
+  dempF = f; if (!ac || !wereld) return;
+  wereld.gain.setTargetAtTime(f, ac.currentTime, tc); wereldGalm.gain.setTargetAtTime(f, ac.currentTime, tc);
+  if (sfeerNu) sfeerNu.g.gain.setTargetAtTime(sfeerNu.basis * f, ac.currentTime, tc);
+}
 // de sfeer wijkt voor stemmen: hoe meer er praten, hoe zachter (nooit helemaal weg)
 function sfeerTik(nu) {
   if (!sfeerNu || nu - sfeerT < .25) return; sfeerT = nu;
   let n = 0; for (const v of actief) if (v.soort !== "effect" && v.soort !== "baken") n++;
-  sfeerNu.g.gain.setTargetAtTime(sfeerNu.basis * (n ? Math.max(.35, 1 - .18 * n) : 1), ac.currentTime, n ? .3 : 1.6);
+  sfeerNu.g.gain.setTargetAtTime(sfeerNu.basis * dempF * (n ? Math.max(.35, 1 - .18 * n) : 1), ac.currentTime, n ? .3 : 1.6);
 }
 export function effect(naam, pos, gain = 1) { if (ac) laadGeluid(naam).then(buf => { if (buf) speel(buf, pos, { soort: "effect", gain, nat: .25, ref: 1.5 }); }); }
 export function stilte(soort) { for (const v of actief) if (!soort || v.soort === soort) { try { v.bron.stop(); } catch {} actief.delete(v); } }
@@ -809,8 +820,11 @@ const oorRing = new THREE.Group(), _oorP = new THREE.Vector3();
 const ringRand = new THREE.Mesh(new THREE.RingGeometry(.015, .018, 48), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthTest: false, depthWrite: false }));
 const ringHart = new THREE.Mesh(new THREE.CircleGeometry(.009, 32), new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0, depthTest: false, depthWrite: false }));
 ringRand.renderOrder = ringHart.renderOrder = 30; oorRing.add(ringRand, ringHart); oorRing.position.set(0, -.2, -.8); oorRing.visible = false; camera.add(oorRing);
-const WIT = new THREE.Color(0xf2efe8), GOUD = new THREE.Color(0xffd25a), GRIJS = new THREE.Color(0x8a857c);
+const WIT = new THREE.Color(0xf2efe8), ROOD = new THREE.Color(0xff3b30), GOUD = new THREE.Color(0xffd25a), GRIJS = new THREE.Color(0x8a857c);
 const oorStaat = { flits: 0, kleur: WIT, tot: 0, schud: -9, spraakBegin: 0, stilT: 0, eerste: false, woorden: 0, ms: 0, bron: "", tekst: "", oordeel: null };
+// de microfoon staat al open: knop of spatie doet dan niets nieuws, maar je ziet en hoort dat hij luistert
+export const luistert = () => opnemen;
+export function porMic() { if (!opnemen) return false; oorStaat.flits = 1; oorStaat.tot = klok() + .5; klank(oorRing.getWorldPosition(_oorP).clone(), "tik", .25); return true; }
 export const oorLog = [];          // voor de ontwikkelaar (speeltuin): wat er gehoord en geoordeeld werd
 export function oorSignaal(soort, info = {}) {
   const nu = klok();
@@ -840,7 +854,7 @@ function hoorWoorden(t) {
 }
 function oorTik(nu) {
   const aan = opnemen, n = aan ? micNiveau() : 0;
-  if (nu > oorStaat.tot) oorStaat.kleur = WIT;
+  if (nu > oorStaat.tot) oorStaat.kleur = aan ? ROOD : WIT;        // open microfoon = rood, zoals het lampje in de Kamer
   oorStaat.flits = Math.max(0, oorStaat.flits - .02);
   const doel = Math.min(1, aan ? .3 + n * .5 + oorStaat.flits * .5 : (nu < oorStaat.tot ? oorStaat.flits : 0));
   const m = ringRand.material; m.opacity += (doel - m.opacity) * .25;

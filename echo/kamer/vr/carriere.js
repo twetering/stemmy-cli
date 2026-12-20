@@ -11,20 +11,23 @@ import * as kern from "/kamer/vr/kern.js";
 import { wacht } from "/kamer/vr/kern.js";
 
 // Kamertaal om te oefenen voor je maidenspeech: eerst losse woorden, dan twee soorten zinnen
-const OEFEN = [{ woord: "dank u wel voorzitter" }, { woord: "via de voorzitter" }, { woord: "ik zie een interruptie" },
-  { zin: "bereid", zeg: "is de minister bereid" }, { zin: "nietwaar", zeg: "dat is niet waar" }];
+const OEFEN = [     // Kamertaal: vier tegelijk op het blad, steeds een nieuwe erbij (wat het pakket niet heeft, valt weg)
+  { woord: "dank u wel voorzitter" }, { zin: "waarom", zeg: "waarom", toon: "waarom?" }, { woord: "via de voorzitter" }, { woord: "poppenkast" },
+  { zin: "bereid", zeg: "is de minister bereid" }, { woord: "ik zie een interruptie" }, { woord: "glashelder" }, { zin: "nietwaar", zeg: "dat is niet waar" },
+  { woord: "te zijner tijd" }, { zin: "sorry", zeg: "sorry", toon: "sorry" }, { woord: "onacceptabel" }, { zin: "dank", zeg: "dank u wel" }];
 
 export const SCENES = [
-  { id: "gekozen", bel: ["proloog_1", "proloog_2"] },
+  // eerst dwalen tussen de sterren (Herbeleven, zonder uitleg); na een halve minuut gaat de telefoon
+  { id: "gekozen", modus: "archief", opt: { proloog: true, titel: "" }, dwaal: 32000, bel: ["proloog_1", "proloog_2"] },
   { id: "luisteren", modus: "gehoor", opt: { direct: "zoek", vinden: 2 }, bel: ["voor_gehoor"] },
   { id: "herkennen", modus: "gehoor", opt: { direct: "lr", rondes: 8, titel: "HERKENNEN" }, bel: ["c_herkennen"] },
   { id: "oefenen", modus: "katheder", opt: { oefen: OEFEN, titel: "OEFENEN" }, bel: ["c_oefenen"] },
   { id: "speech", modus: "katheder", opt: { speech: 0, titel: "SPREKEN" }, bel: ["c_speech"], mic: true },
   { id: "vragen", modus: "ontwijk", opt: { fase: "andersom", schoten: 5, andersomDuur: 80, titel: "VRAGEN" }, bel: ["c_vragen"] },
   { id: "benoemd", modus: "talkshow", opt: { tafel: 25032, titel: "AANSCHUIVEN" }, bel: ["c_benoemd"], denk: "d_benoemd", mic: true },
-  { id: "kamervragen", modus: "ontwijk", opt: { fase: "vragen", duur: 70, titel: "ONTWIJKEN" }, bel: ["c_kamervragen"] },
-  { id: "uitstellen", modus: "klok", opt: { carriere: true }, bel: ["c_uitstellen"] },
-  { id: "afscheid", bel: ["c_einde"] },
+  { id: "uitstellen", modus: "klok", opt: { duur: 60 }, bel: ["c_uitstellen"] },
+  { id: "apb", modus: "ontwijk", opt: { fase: "vragen", duur: 75, val: true, titel: "ONTWIJKEN" }, bel: ["c_apb"] },
+  { id: "afscheid", bel: ["c_val", "c_einde"] },
   { id: "herbeleven", modus: "archief", opt: { epiloog: true, titel: "HERBELEVEN" } },
 ];
 
@@ -46,7 +49,15 @@ export function maakCarriere(X) {
       if (s.modus && !X.heeft(s.modus)) { if (geldig()) C.volgende("ontbreekt"); return; }   // (nog) niet gebouwd: door
       // zonder microfoon: het verhaal hoor je wel (het telefoontje), de scène zelf slaan we over; dat zegt hij één keer
       const zonder = s.mic && !kern.kanSpreken();
-      await wacht(s.id === "gekozen" ? 1800 : 900); if (!geldig()) return;
+      if (s.dwaal) {           // de proloog: eerst de ruimte, dan pas het verhaal (de wereld wijkt voor de telefoon)
+        await wacht(300); if (!geldig()) return;
+        X.start(s.modus, { ...(s.opt || {}), carriere: true });
+        await wacht(s.dwaal); if (!geldig()) return;
+        await X.VT()?.bel(s.bel, geldig, { altijd: true }); if (!geldig()) return;
+        await wacht(600); if (geldig()) C.volgende();
+        return;
+      }
+      await wacht(900); if (!geldig()) return;
       if (s.bel?.length) await X.VT()?.bel(zonder && !C.geenMicGezegd ? [...s.bel, "c_geen_mic"] : s.bel, geldig, { altijd: true });
       if (zonder) { C.geenMicGezegd = true; if (geldig()) C.volgende("geen_mic"); return; }
       if (!geldig()) return;

@@ -19,7 +19,7 @@ const ARCHIEF_T = [70, 145, 220];          // Herbeleven: na zoveel seconden een
 export function maakVerteller(X) {
   // drie standen: 'carriere' (het verhaal; elke run opnieuw), 'vrij' (speeltuin, vrij spel: alleen korte uitleg, één keer),
   // 'reis' (publiek, zolang daar nog geen carrière is: de oude rode draad over de vier tegels)
-  const stand = () => X.carriere?.() ? "carriere" : kern.LAB ? "vrij" : "reis";
+  const stand = () => X.carriere?.() ? "carriere" : "vrij";        // (de oude "reis" zonder carrière: niet meer in gebruik)
   const sleutel = k => "ek-vt-" + k;
   let runGehoord = new Set();
   const gehoord = k => stand() === "carriere" ? runGehoord.has(k) : localStorage.getItem(sleutel(k)) === "1";
@@ -52,7 +52,9 @@ export function maakVerteller(X) {
   }
   // je wereld zakt even weg als je opneemt (en komt terug als je ophangt)
   const geduikt = new Map();
+  // de wereld wijkt: via de wereldbus in kern (ook stemmen die tijdens het gesprek beginnen), anders stem voor stem
   function duik(ja, hoeveel = .25) {
+    if (kern.demp) return kern.demp(ja ? hoeveel : 1, ja ? .35 : .9);
     for (const v of kern.actief) {
       if (v.soort === "verteller") continue;
       if (ja && !geduikt.has(v)) { geduikt.set(v, v.g.gain.value); v.g.gain.setTargetAtTime(v.g.gain.value * hoeveel, kern.ac.currentTime, .3); }
@@ -78,7 +80,7 @@ export function maakVerteller(X) {
       const bs = lijst.map(laad);
       belBuf ||= toon(1.05, 425, s => (Math.sin(2 * Math.PI * 25 * s) > -.2 ? 1 : .35));
       tuutBuf ||= toon(.28, 425, () => 1);
-      duik(true);
+      duik(true, .14);
       for (let r = 0; r < 2; r++) {
         speel(belBuf, hoorn().add(V(-.25, -.35, .1)), { soort: "verteller", gain: .5, nat: .05, ref: .8 }); puls(hoofd(), .35);
         await wacht(r ? 1700 : 2300); if (!geldig()) return false;
