@@ -17,9 +17,14 @@ const VOLGORDE = ["gehoor", "katheder", "ontwijk", "archief"];
 const ARCHIEF_T = [70, 145, 220];          // Herbeleven: na zoveel seconden een gedachte
 
 export function maakVerteller(X) {
+  // drie standen: 'carriere' (het verhaal; elke run opnieuw), 'vrij' (speeltuin, vrij spel: alleen korte uitleg, één keer),
+  // 'reis' (publiek, zolang daar nog geen carrière is: de oude rode draad over de vier tegels)
+  const stand = () => X.carriere?.() ? "carriere" : kern.LAB ? "vrij" : "reis";
   const sleutel = k => "ek-vt-" + k;
-  const gehoord = k => localStorage.getItem(sleutel(k)) === "1";
-  const markeer = k => localStorage.setItem(sleutel(k), "1");
+  let runGehoord = new Set();
+  const gehoord = k => stand() === "carriere" ? runGehoord.has(k) : localStorage.getItem(sleutel(k)) === "1";
+  const markeer = k => stand() === "carriere" ? runGehoord.add(k) : localStorage.setItem(sleutel(k), "1");
+  const binnenAan = () => stand() !== "vrij" || localStorage.getItem("ek-binnen") === "aan";
   const aan = () => localStorage.getItem("ek-verteller") !== "uit";
   const kleur = () => localStorage.getItem("ek-binnenstem") || "zacht";
   let script = null;
@@ -64,9 +69,10 @@ export function maakVerteller(X) {
   }
 
   // de telefoon: twee keer overgaan, opnemen, hij praat, ophangen
-  async function bel(keys, geldig = () => true) {
+  async function bel(keys, geldig = () => true, o = {}) {
+    await klaar;
     if (!aan() || !keys.length || praat) return false;
-    const lijst = keys.filter(heeft); if (!lijst.length) return false;
+    const lijst = keys.filter(o.altijd ? k => !!script?.[k] : heeft); if (!lijst.length) return false;
     praat = true; kern.audio();
     try {
       const bs = lijst.map(laad);
@@ -94,10 +100,10 @@ export function maakVerteller(X) {
   // een gedachte: midden in je hoofd, droog, kort. Alleen als het stil is aan jouw kant
   let wachtrij = null;
   async function denk(k, o = {}) {
-    if (!aan() || !heeft(k)) return;
-    if (praat || X.spreekt?.() || (!o.later && klok() - laatst < (o.snel ? 4 : 12))) { if (!o.later) wachtrij = { k, t: klok() }; return; }
+    if (!aan() || !binnenAan() || !heeft(k)) return;
+    if (!o.dwing && (praat || X.spreekt?.() || (!o.later && klok() - laatst < (o.snel ? 4 : 12)))) { if (!o.later) wachtrij = { k, t: klok() }; return; }
     praat = true;
-    const m = X.modus(), geldig = () => X.modus() === m && aan();     // een gedachte loopt door, ook als de zaal verder gaat
+    const m = X.modus(), geldig = o.geldig || (() => X.modus() === m && aan());     // een gedachte loopt door, ook als de zaal verder gaat
     try {
       const buf = await laad(k); if (!buf) return;
       markeer(k); kern.meet("verteller", { wat: "denk", regel: k });
@@ -123,7 +129,7 @@ export function maakVerteller(X) {
     if (soort === "oor" && d.wat === "herkend" && d.waar === "roepen" && modus === "katheder") {
       const r = n("roepen");
       if (r === 1) setTimeout(() => denk("katheder_herkend"), 2600);      // na de echo, niet erdoorheen
-      if (r === 5 && volgendeOpen("katheder")) roepIdle = klok() + 3;     // bellen zodra het stil is
+      if (r === 5 && stand() === "reis" && volgendeOpen("katheder")) roepIdle = klok() + 3;     // bellen zodra het stil is
     }
   });
   const volgendeOpen = m => { const i = VOLGORDE.indexOf(m); return i >= 0 && i < VOLGORDE.length - 1 && !gehoord("voor_" + VOLGORDE[i + 1]) && !gehoord("laatste"); };
@@ -132,19 +138,21 @@ export function maakVerteller(X) {
   const V_ = {
     // het begin van een hoofdstuk: (de eerste keer ooit) de felicitatie, en dan wat er van je verwacht wordt
     heeftVoor(m) {
-      if (!aan() || !script) return false;
-      return (!gehoord("proloog") && VOLGORDE.includes(m)) || this.voorSleutel(m) != null;
+      if (!aan() || !script || stand() === "carriere") return false;
+      return (stand() === "reis" && !gehoord("proloog") && VOLGORDE.includes(m)) || this.voorSleutel(m) != null;
     },
     voorSleutel(m) {
       const k = "voor_" + m;
-      if (!heeft(k) || gehoord("laatste")) return null;
+      if (!heeft(k)) return null;
+      if (stand() === "vrij") return k;
+      if (gehoord("laatste")) return null;
       if (m === "archief" && VOLGORDE.slice(0, 3).filter(x => gehoord("voor_" + x)).length < 2) return null;   // de laatste belronde bewaar je voor het eind
       return k;
     },
     async voor(m, geldig) {
       await klaar; if (!this.heeftVoor(m)) return;
       const keys = [];
-      if (!gehoord("proloog") && VOLGORDE.includes(m)) keys.push("proloog_1", "proloog_2");
+      if (stand() === "reis" && !gehoord("proloog") && VOLGORDE.includes(m)) keys.push("proloog_1", "proloog_2");
       const k = this.voorSleutel(m); if (k) keys.push(k);
       await wacht(900); if (!geldig()) return;
       const ok = await bel(keys, geldig);
@@ -153,20 +161,23 @@ export function maakVerteller(X) {
     },
     // het eind van een hoofdstuk: hij belt om je verder te sturen (alleen als je daar nog niet was)
     async na(m, n = 0) {
-      await klaar;
+      await klaar; if (stand() !== "reis") return;
       if (m === "gehoor" && n >= 3 && volgendeOpen("gehoor")) await bel(["na_gehoor"]);
       if (m === "ontwijk" && volgendeOpen("ontwijk")) await bel(["na_ontwijk"]);
     },
-    async speechKlaar() {
+    async speechKlaar(o = {}) {
       await wacht(1200);
       await denk("katheder_speech_klaar", { snel: true });
       await wacht(900);
-      if (volgendeOpen("katheder")) await bel(["na_katheder_speech"]);
+      if (!o.alleenDenk && stand() === "reis" && volgendeOpen("katheder")) await bel(["na_katheder_speech"]);
     },
+    // de carrière: de voorlichter belt (elke run opnieuw), en de gedachten van de epiloog (wachten tot ze uit zijn)
+    bel, gedachte: (k, geldig) => denk(k, { dwing: true, geldig }),
+    nieuweRun() { runGehoord = new Set(); wachtrij = null; },
     tik(t) {
       if (!aan() || !script) return;
       if (wachtrij && !praat && t - laatst > 8 && !X.spreekt?.()) { const w = wachtrij; wachtrij = null; if (t - w.t < 10) denk(w.k, { later: true }); }
-      if (modus === "archief" && X.modus() === "archief" && !praat) {
+      if (modus === "archief" && X.modus() === "archief" && !praat && stand() !== "carriere") {
         const i = ARCHIEF_T.findIndex((s, j) => t - modusT0 > s && heeft(`archief_${j + 1}`));
         if (i >= 0 && ARCHIEF_T.slice(0, i).every((s, j) => !heeft(`archief_${j + 1}`))) denk(`archief_${i + 1}`);
       }
@@ -175,13 +186,15 @@ export function maakVerteller(X) {
     stil() { if (nu) { try { nu.bron.stop(); } catch {} nu = null; } wachtrij = null; roepIdle = null; duik(false); },
     // de lobby: het volgende hoofdstuk licht zacht op
     lobby() {
-      const volgende = gehoord("laatste") ? null : VOLGORDE.find(m => !gehoord("voor_" + m));
+      const volgende = stand() !== "reis" || gehoord("laatste") ? null : VOLGORDE.find(m => !gehoord("voor_" + m));
       for (const b of document.querySelectorAll("[data-modus]")) b.classList.toggle("volgende", aan() && b.dataset.modus === volgende);
     },
     menuRij: () => [
       { tekst: aan() ? "VOORLICHTER · AAN" : "VOORLICHTER · UIT", grootte: 20, gekozen: aan(), actie: () => { localStorage.setItem("ek-verteller", aan() ? "uit" : "aan"); if (!aan()) V_.stil(); X.bouwMenu(); V_.lobby(); } },
       { tekst: kleur() === "zacht" ? "BINNEN · ZACHT" : "BINNEN · LAAG", grootte: 20, actie: () => { localStorage.setItem("ek-binnenstem", kleur() === "zacht" ? "laag" : "zacht"); X.bouwMenu(); } },
-      { tekst: "REIS OPNIEUW", grootte: 20, actie: () => { V_.opnieuw(); X.bouwMenu(); } }],
+      stand() === "vrij"
+        ? { tekst: binnenAan() ? "GEDACHTEN · AAN" : "GEDACHTEN · UIT", grootte: 20, gekozen: binnenAan(), actie: () => { localStorage.setItem("ek-binnen", binnenAan() ? "uit" : "aan"); X.bouwMenu(); } }
+        : { tekst: "REIS OPNIEUW", grootte: 20, actie: () => { V_.opnieuw(); X.bouwMenu(); } }],
     opnieuw() { for (const k of Object.keys(localStorage)) if (k.startsWith("ek-vt-")) localStorage.removeItem(k); this.lobby(); },
   };
   return V_;

@@ -158,8 +158,9 @@ export function maakSpelen(X) {
   const O = {
     fase: null, proj: [], wacht: [], t0: 0, volgende: 0, geraakt: 0, ontweken: [], zetten: {}, laatsteZet: [], zetels: 76,
     lopen: true, vliegen: false, stralen: true,
-    async begin() {
-      const m = nieuw();
+    // opt.fase: 'andersom' (meteen jij als Kamerlid die vragen afvuurt) | 'vragen' (alleen de vragenregen, dan klaar) · opt.duur (s)
+    async begin(opt = {}) {
+      const m = nieuw(); this.opt = opt;
       X.toonZaal(); plaats(V(0, 0, 0), X.C); kijkOmlaag(-.15); U.uBasis.value = .03;
       X.figurenReset(true); tribune.g.visible = false; for (const t of tribune.mensen) t.m.material.opacity = 0;
       tribune.mist.geometry.attributes.position.array.fill(-999); tribune.mist.geometry.attributes.position.needsUpdate = true; tribune.n = 0;
@@ -170,6 +171,7 @@ export function maakSpelen(X) {
       this.vragen = schud(groep("vraag")); this.vi = 0;
       for (const id of this.vragen.slice(0, 6)) laad(id).catch(() => {});
       for (const z of ZETTEN) for (const id of groep(z.id).slice(0, 3)) laad(id).catch(() => {});
+      if (opt.fase === "andersom") { await wacht(900); if (m !== mijn()) return; this.fase = "vragen"; return this.naarAndersom(); }
       this.lessenaar();
       const vz = X.pakket().vz?.woord;
       await wacht(1400); if (m !== mijn()) return;
@@ -288,10 +290,11 @@ export function maakSpelen(X) {
       // eerst één vraag (ontwijken met je lijf gaat nog), dan twee, drie; dan salvo's van vier tegelijk: zonder woorden red je het niet
       const verstreken = nu - this.t0;
       const tegelijk = verstreken < 20 ? 1 : verstreken < 38 ? 2 : 3;
-      if (nu > this.volgende && this.proj.filter(p => p.stand !== "weg").length < tegelijk) {
+      const D = this.opt?.duur || 100, kort = !!this.opt?.duur;
+      if (nu > this.volgende && (!kort || verstreken < D - 4) && this.proj.filter(p => p.stand !== "weg").length < tegelijk) {
         this.volgende = nu + THREE.MathUtils.lerp(5, 2.2, Math.min(1, verstreken / 60)); this.lanceer();
       }
-      if (nu > this.salvo && verstreken < 95) {
+      if (nu > this.salvo && verstreken < D - 5) {
         this.salvo = nu + 11;
         const vrij = schud(X.figuren.filter(f => f.z.pos.z < -1.5 && !this.proj.some(p => p.fig === f)));
         const links = vrij.filter(f => f.z.pos.x < -1), rechts = vrij.filter(f => f.z.pos.x > 1), midden = vrij.filter(f => Math.abs(f.z.pos.x) <= 1);
@@ -323,7 +326,10 @@ export function maakSpelen(X) {
         if (p.stand !== "weg") { p.b.position.copy(p.pos); p.t.position.copy(p.pos); if (p.v?.p) zetPanner(p.v.p, p.pos); }
       }
       this.proj = this.proj.filter(p => p.stand !== "weg");
-      if (nu - this.t0 > 100 && !this.proj.length) this.naarAndersom();
+      if (nu - this.t0 > D && !this.proj.length) {
+        if (this.opt?.fase === "vragen") { this.fase = "klaar"; lessen.m.visible = false; muur.material.opacity = 0; return X.einde(this); }
+        this.naarAndersom();
+      }
     },
     raak(p) {
       this.geraakt++; kern.meet("spel", { wat: "geraakt" });
@@ -403,12 +409,12 @@ export function maakSpelen(X) {
         if (Math.random() < .3) puls(s.b.position, .3);
         if (f >= 1) {
           scene.remove(s.b); scene.remove(s.t); s.b.material.dispose(); s.t.material.dispose(); this.schot = null; puls(s.naar, 1.2);
-          if (s.n >= 7) return this.eigenAntwoorden();
+          if (s.n >= (this.opt?.schoten || 7)) return this.eigenAntwoorden();
           klank(s.naar, "mis", .8);
           setTimeout(() => this.volgendeKaart(), 2600);
         }
       }
-      if (nu - this.t2 > 120 && !this.schot) this.eigenAntwoorden();
+      if (nu - this.t2 > (this.opt?.andersomDuur || 120) && !this.schot) this.eigenAntwoorden();
     },
     async eigenAntwoorden() {
       if (this.fase !== "andersom") return;

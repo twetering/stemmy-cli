@@ -16,7 +16,7 @@ import {
 } from "/kamer/vr/kern.js";
 import * as kern from "/kamer/vr/kern.js";
 import { maakSpelen } from "/kamer/vr/spelen.js";
-import { normT, lijkt, oordeel } from "/kamer/vr/match.js";
+import { normT, lijkt, oordeel, dekking } from "/kamer/vr/match.js";
 
 let pakket = null, modus = null, bezig = 0;
 const STRENG = kern.LAB;      // speeltuin: bij een speech moet je ongeveer zeggen wat er staat (zie K.tik)
@@ -178,7 +178,7 @@ let opname = null;
 async function startSpreken(knopModus) {
   audio();
   if (opname) { if (knopModus) stopSpreken(); return; }
-  if (modus === "katheder" && K.sp) return;
+  if (modus === "katheder" && (K.sp || K.oefenBezig)) return;
   if (!modus || !MODI[modus].gesproken) return;
   if (!kanSpreken()) {
     if (!navigator.onLine) { melding("offline"); return; }
@@ -228,16 +228,50 @@ function zeg(tekst, klein = "", altijd = false) {
 // alleen als er echt iets mis is (geen microfoon, offline): één woord van stof, klein, voor je
 const melding = t => stof(t, voorJe(3.2, .2), { hoogte: .16, duur: 2.2 });
 const K = {
-  async begin() {
+  // opt.stand: 'woorden' | 'zinnen' | 'speech' (vrij spel) · opt.speech: meteen die speech (carrière) · opt.oefen: de oefenreeks (carrière)
+  async begin(opt = {}) {
     plaats(V(0, 0, 0), C);
     kijkOmlaag(-.4);
     U.uBasis.value = .045; zaal.visible = true; knop.visible = true; lamp.visible = true;
     lessenaar.m.position.set(-.07, 1.12, -.45); lessenaar.m.rotation.set(-1.22, 0, 0); lessenaar.m.visible = true;
-    this.lees();
+    if (opt.stand) this.stand = opt.stand;
+    const geregisseerd = opt.speech != null || opt.oefen;
+    if (geregisseerd) lessenaar.zet([], []); else this.lees();
     const mijn = bezig;
     await wacht(600);
     puls(VOORZITTER, 2.2); await voorzitter("open", 1, mijn);
+    if (mijn !== bezig) return;
+    if (opt.speech != null) return this.speech(opt.speech);
+    if (opt.oefen) return this.oefen(opt.oefen, mijn);
     await voorzitter("tribune", 3, mijn, true);
+  },
+  // ── OEFENEN (carrière): één stukje Kamertaal tegelijk op het blad. Zeg het (of tik erop), en de zaal zegt het je na.
+  //    Zeg je niets, dan zegt de zaal het je na een tijdje voor. Daarna het volgende; aan het eind is de scène klaar.
+  async oefen(lijst, mijn0) {
+    const run = this.oefenRun = (this.oefenRun || 0) + 1, nogDit = () => this.oefenRun === run && modus === "katheder" && bezig >= mijn0;
+    this.oefenBezig = true;
+    // wat er niet is (een kleiner pakket), vullen we aan met andere Kamertaal: er zijn altijd minstens drie woorden
+    const items = lijst.map(x => ({ x, zin: x.zin && zinSoorten().find(z => z.id === x.zin), v: !x.zin && pakket.voorbeelden.find(v => v.woord === x.woord) })).filter(o => o.zin || o.v);
+    for (const v of schud(pakket.voorbeelden.filter(v => v.stemmen.length >= 2 && !items.some(o => o.v === v)))) { if (items.filter(o => o.v).length >= 3) break; items.unshift({ x: { woord: v.woord }, v }); }
+    for (const { x, zin, v } of items) {
+      const tekst = zin ? zin.naam : v.woord;
+      let klaar; const gedaan = new Promise(k => (klaar = k));
+      lessenaar.zet([], [{ tekst, italic: true, grootte: tekst.length > 18 ? 46 : 58, x: 60, y: 150, w: 904, h: 220, vol: true, actie: () => klaar("tik") }]);
+      if (lessenaar.m.material) lessenaar.m.material.opacity = 1;
+      puls(KATHEDER, 1.2);
+      const luistert = kanSpreken() && await begSpreken({ opDeel: t => { if (dekking(normT(zin ? (x.zeg || zin.naam) : tekst), normT(t)).score >= .5) klaar("gezegd"); } });
+      const hoe = await Promise.race([gedaan, wacht(14000).then(() => "stil")]);
+      if (luistert) { const r = await eindSpreken().catch(() => null); if (r?.eigen && hoe === "gezegd") speel(r.eigen, KATHEDER.clone().add(V(0, .1, -.4)), { gain: .7, nat: 1.3, soort: "koor" }); }
+      if (!nogDit()) return;
+      kern.meet("spel", { wat: "oefen", hoe, tekst });
+      lessenaar.zet([], []);
+      await wacht(hoe === "gezegd" ? 500 : 150);
+      if (zin) await this.zinnen(zin.id, x.zeg || null); else await this.koor(v.woord, v.stemmen);
+      if (!nogDit()) return;
+      await wacht(900);
+    }
+    this.oefenBezig = false;
+    if (nogDit()) DEEL.klaar("katheder");
   },
   // het leesvlak: vier uitspraken (of vier soorten zinnen) om te roepen, en het ezelsbruggetje voor je eigen stem
   stand: "woorden",
@@ -342,7 +376,7 @@ const K = {
     if (r.modus === "ketting") return this.ketting(r);
     this.koor(r.woord, null, "", r.stemmen);
   },
-  stop() { this.speechStop(); stilte(); lessenaar.m.visible = false; knop.visible = false; lamp.visible = false; monitor.material.opacity = 0; },
+  stop() { this.speechStop(); this.oefenRun = (this.oefenRun || 0) + 1; this.oefenBezig = false; stilte(); lessenaar.m.visible = false; knop.visible = false; lamp.visible = false; monitor.material.opacity = 0; },
 
   // ── SPEECH: traag, regel voor regel van de katheder. Na elke regel geeft de zaal je eigen stem terug,
   //    en waar je zegt wat de Kamer eerder zei, antwoorden één of twee Kamerleden vanaf hun zetel.
@@ -468,7 +502,11 @@ const K = {
     await wacht(3400); if (mijn !== bezig) return;
     const fel = schud(Object.keys(stemmen()).filter(id => isWoord(id) && normT(stemmen()[id].woord) === "van harte gefeliciteerd")).slice(0, 5);
     if (fel.length) await this.koor("van harte gefeliciteerd", fel);
-    if (this.sp === S && modus === "katheder") { this.sp = null; this.lees(); VT?.speechKlaar(); }
+    if (this.sp === S && modus === "katheder") {
+      this.sp = null;
+      if (CAR?.aan) { await VT?.speechKlaar({ alleenDenk: true }); if (modus === "katheder") DEEL.klaar("katheder"); return; }
+      this.lees(); VT?.speechKlaar();
+    }
   },
   // leen je stem (ElevenLabs, demo): wat jij zegt klinkt terug in een Kamerstem; daarna zegt de Kamer haar eigen woorden in jóuw stem
   async leen() {
@@ -804,7 +842,7 @@ function bouwArchief() {
       V(Math.cos(th) * rr, hash(id, "h") * .3, Math.sin(th) * rr).applyAxisAngle(as, .45 + hash(z.id, "a") * .5).add(zc[k]).toArray(zp, puntIds.indexOf(id) * 3);
       zkl(k).lerp(MIDDEN_K, hash(id, "k") + .5 > .8 ? .5 : 0).toArray(zk, puntIds.indexOf(id) * 3);
     });
-    labels.zinnen.push({ m: etiket(z.naam, "", "#" + zkl(k).getHexString(), 3), pos: zc[k].clone().add(V(0, 2.8, 0)), ids });
+    labels.zinnen.push({ m: etiket(z.naam, "", "#" + zkl(k).getHexString(), 3), pos: zc[k].clone().add(V(0, 2.8, 0)), ids, naam: z.id });
   });
   // gevoel: zeven polen in een kring om het midden
   const polen = (pakket.polen || []).slice(0, 7), anker = polen.map((p, i) => { const a = i / polen.length * Math.PI * 2; return V(Math.sin(a), 0, -Math.cos(a)); });
@@ -822,7 +860,7 @@ function bouwArchief() {
   });
   polen.forEach((p, k) => {
     const ids = puntIds.filter(id => { const s = gv[id]; return s && s[k] >= .5 && s[k] === Math.max(...s.slice(0, 7)); });
-    labels.gevoel.push({ m: etiket(p, "", POOLKLEUR[p]), pos: anker[k].clone().multiplyScalar(R_GEVOEL + 1.2).add(V(0, 2.6, 0)), ids });
+    labels.gevoel.push({ m: etiket(p, "", POOLKLEUR[p]), pos: anker[k].clone().multiplyScalar(R_GEVOEL + 1.2).add(V(0, 2.6, 0)), ids, naam: p });
   });
   const zakelijk = puntIds.filter(id => gv[id] && Math.max(...gv[id].slice(0, 7)) < .3);
   if (polen.length) labels.gevoel.push({ m: etiket("zakelijk", "", "#8d867a", 2.6), pos: V(0, 4.2, 0), ids: zakelijk });
@@ -867,10 +905,79 @@ const vloer = (() => {   // een zachte cirkel aan je voeten, zodat je weet waar 
 
 const A = {
   laag: "onderwerp", meer: false, alleenSterren: true, laatst: new Map(), tik0: 0, baken0: 0, zcentra: [],
-  begin() {
+  // opt.epiloog: de carrière eindigt hier; je zweeft vanzelf langs wat we zeiden, en je binnenstem vertelt
+  begin(opt = {}) {
     U.uBasis.value = 0; zaal.visible = false; punten.visible = true; vloer.visible = true;
+    if (opt.epiloog) { const was = this.laag; invoer.lopen = false; invoer.vliegen = false; this.ordening("onderwerp", true); return this.epiloog(was); }
     this.ordening(this.laag, true);
     bouwMenu(); toonMenu();
+  },
+  // ── EPILOOG (carrière): zes scènes, elk een ordening die er al is; de camera zweeft, de binnenstem vertelt ──
+  async epiloog(was) {
+    const run = this.epRun = (this.epRun || 0) + 1, nog = () => this.epRun === run && modus === "archief";
+    this.inEpiloog = true;
+    const denk = async k => { await VT?.gedachte(k, nog); await wacht(500); };
+    const label = (laag, naam) => labels[laag].find(l => l.naam === naam);
+    const naar = async (laag, l, afstand = 6, hoog = 1.2, sec = 5) => {
+      if (this.laag !== laag) { this.ordening(laag); await wacht(3200); if (!nog()) return; }
+      if (!l) return;
+      const doel = V(l.pos.x, 0, l.pos.z), richting = doel.clone().setY(0).normalize();
+      await this.vlieg(doel.clone().sub(richting.multiplyScalar(afstand)).setY(hoog), doel.clone().setY(1.6), sec, nog);
+    };
+    const barst = async (ids, n, tussen, gain = 1.2) => {
+      for (const id of schud(ids || []).slice(0, n)) {
+        if (!nog()) return;
+        const i = puntIds.indexOf(id); if (i < 0) continue;
+        laad(id).then(buf => { if (nog()) { speel(buf, puntPos[i], { soort: "koor", gain, ref: 2.5, rolloff: .8, nat: .4 }); puls(puntPos[i], 1.8); } }).catch(() => {});
+        await wacht(tussen);
+      }
+    };
+    await wacht(2500); if (!nog()) return;
+    // 1 · de vlag: hetzelfde, anders gezegd, van links naar rechts
+    const paar = (pakket.vlag?.paren || []).find(([a, b]) => a === "vluchtelingen" && vlagIds(a).length && vlagIds(b).length)
+      || (pakket.vlag?.paren || []).find(([a, b]) => vlagIds(a).length >= 2 && vlagIds(b).length >= 2);
+    this.ordening("partijen"); await wacht(3200); if (!nog()) return;
+    await this.vlieg(V(0, 1.4, 4), V(0, 1.2, -8), 6, nog); if (!nog()) return;
+    await denk("e_1"); if (!nog()) return;
+    if (paar) await this.vlag(paar[0], paar[1]);
+    await wacht(1500); if (!nog()) return;
+    // 2 · waarom
+    await naar("zinnen", label("zinnen", "waarom")); if (!nog()) return;
+    await denk("e_2"); if (!nog()) return;
+    await this.sterrenbeeld("waarom"); await wacht(1200); if (!nog()) return;
+    // 3 · boos
+    await naar("gevoel", label("gevoel", "kwaad"), 5); if (!nog()) return;
+    await denk("e_3"); if (!nog()) return;
+    await barst(label("gevoel", "kwaad")?.ids, 12, 260, 1.1); await wacht(2600); if (!nog()) return;
+    // 4 · lachen
+    await naar("gevoel", label("gevoel", "grappig"), 5); if (!nog()) return;
+    await denk("e_4"); if (!nog()) return;
+    await barst(label("gevoel", "grappig")?.ids, 6, 700, 1.2); await wacht(2400); if (!nog()) return;
+    // 5 · dank u wel
+    await naar("zinnen", label("zinnen", "dank")); if (!nog()) return;
+    await denk("e_5"); if (!nog()) return;
+    await barst(label("zinnen", "dank")?.ids, 9, 450, 1.2); await wacht(3000); if (!nog()) return;
+    // 6 · de tijd: langzaam achteruit, tot alles een rivier van lichtjes is
+    this.ordening("tijd"); await wacht(3200); if (!nog()) return;
+    const p0 = V(0, 1.6, L_TIJD / 2 + 4);
+    await this.vlieg(p0, V(0, 1, 0), 3, nog); if (!nog()) return;
+    const weg = this.vlieg(V(0, 9, L_TIJD / 2 + 30), V(0, 0, -L_TIJD / 2), 22, nog);
+    await wacht(5000); if (!nog()) return;
+    await denk("e_6");
+    await weg; if (!nog()) return;
+    kern.sfeer(null); await wacht(3500); if (!nog()) return;
+    this.laag = was || "onderwerp"; this.inEpiloog = false;
+    DEEL.klaar("archief");
+  },
+  // de camera zweeft (alleen voor de epiloog): je kunt rondkijken, niet lopen
+  async vlieg(naar, kijk, sec, nog = () => true) {
+    const t0 = klok(), van = camera.getWorldPosition(V()); van.y = Math.max(0, rig.position.y);
+    while (klok() - t0 < sec) {
+      if (!nog()) return;
+      const f = (klok() - t0) / sec, e = f * f * (3 - 2 * f);
+      plaats(van.clone().lerp(naar, e), kijk); await wacht(33);
+    }
+    plaats(naar, kijk);
   },
   plekVoor(laag) {
     if (laag === "gevoel") plaats(V(0, 0, 0), labels.gevoel[0]?.pos || V(0, 0, -5));
@@ -892,7 +999,7 @@ const A = {
     this.plekVoor(laag); this.etiketten();
     if (!meteen) {
       puls(hoofd(), 2.5);
-      zegGroot({ onderwerp: "waarover", gevoel: "hoe", tijd: "wanneer", zinnen: "zinnen", partijen: "wie" }[laag]);
+      if (!this.inEpiloog) zegGroot({ onderwerp: "waarover", gevoel: "hoe", tijd: "wanneer", zinnen: "zinnen", partijen: "wie" }[laag]);
     }
     bouwMenu();
   },
@@ -1066,7 +1173,7 @@ const A = {
     if (eigen) { const p = hoofd(); speel(eigen, p.clone().add(V(0, -.2, -.5)), { gain: .6, nat: 1.4 }); puls(p, 2); }
     if (tekst) this.sterrenbeeld(tekst); else stil(voorJe(3));
   },
-  stop() { stilte(); uitklap.m.visible = false; for (const l of woordLabels) l.m.visible = false; if (ster) { scene.remove(ster); ster = null; } punten.visible = false; vloer.visible = false; for (const ls of Object.values(labels)) for (const l of ls) l.m.visible = false; },
+  stop() { this.epRun = (this.epRun || 0) + 1; this.inEpiloog = false; stilte(); uitklap.m.visible = false; for (const l of woordLabels) l.m.visible = false; if (ster) { scene.remove(ster); ster = null; } punten.visible = false; vloer.visible = false; for (const ls of Object.values(labels)) for (const l of ls) l.m.visible = false; },
 };
 
 // ═════════════════════════════════════════════════════════════════════
@@ -1175,14 +1282,15 @@ const pijl = tekstVlak(.6, .16, 512); scene.add(pijl);
 const heeftZinnen = () => Object.values(stemmen()).some(s => s.zin);
 const Spel = {
   aan: false, rondes: [], i: 0, uitslag: [], stand: null, rechts: V(1, 0, 0), vooruit: V(0, 0, -1), lijn: null,
-  start() {
+  start(opt = {}) {
+    const n = opt.rondes || 12;
     const paren = pakket.vlag?.paren || [];
     const verwacht = id => { const w = stemmen()[id].woord, p = paren.find(x => x.includes(w)); return p ? (p[0] === w ? -1 : 1) : 0; };
     const pool = Object.keys(stemmen()).filter(id => stemmen()[id].zin && Math.abs(lrVan(id) ?? 0) >= .25 && partijZetels[partijVan(stemmen()[id])]);
     const verrassend = schud(pool.filter(id => Math.sign(lrVan(id)) !== verwacht(id))), gewoon = schud(pool.filter(id => Math.sign(lrVan(id)) === verwacht(id)));
-    const v = verrassend.slice(0, 6);
-    this.rondes = schud([...v, ...gewoon.slice(0, 12 - v.length)]);
-    if (!this.rondes.length) return;
+    const v = verrassend.slice(0, Math.ceil(n / 2));
+    this.rondes = schud([...v, ...gewoon.slice(0, n - v.length)]);
+    if (!this.rondes.length) { if (G.opt?.direct === "lr") setTimeout(() => { if (modus === "gehoor") DEEL.klaar("gehoor"); }, 1500); return; }   // geen zinnen: niets te herkennen
     audio(); stilte(); G.actief = false; intro.m.visible = false; ++bezig; verbergMenu(); kaart.material.opacity = 0;
     plaats(V(0, 0, -4.4), C); U.uBasis.value = .03; figurenReset(true);
     this.aan = true; this.i = 0; this.uitslag = [];
@@ -1299,6 +1407,7 @@ const Spel = {
     // de zaal in de kleuren van wat je hoorde, even, en dan weer kiezen
     for (const f of figuren) if (f.z.partij) { f.m.material.color.copy(lrKleur(pakket.lr?.[f.z.partij])); f.m.material.opacity = .55; }
     for (const z of schud(zetels).slice(0, 30)) puls(z.pos, .8, Math.random() * 1.5);
+    if (G.opt?.direct === "lr") { setTimeout(() => { if (modus === "gehoor" && !Spel.aan) DEEL.klaar("gehoor"); }, 3500); return; }   // Herkennen als eigen scène
     setTimeout(() => { if (modus === "gehoor" && !Spel.aan) { figurenReset(true); G.keuze(); } }, 4000);
   },
   stop() {
@@ -1319,10 +1428,14 @@ addEventListener("keydown", e => {
 const intro = new Paneel(.84, .5, 1024); intro.rand = false;          // alleen de knoppen, zwevend
 const G = {
   doel: null, gevonden: 0, t0: 0, ronde: 0, babbel0: 0, herhaal: 0, actief: false, pool: [], missers: 0, wijst: null,
-  begin() {
+  // opt.direct: 'zoek' (meteen een ronde) | 'lr' (meteen links of rechts) · opt.vinden: na zoveel stemmen klaar · opt.rondes: voor links of rechts
+  begin(opt = {}) {
     plaats(V(0, 0, -4.4), C);
     zaal.visible = true; U.uBasis.value = .03; this.actief = false; figurenReset(true);
     this.pool = Object.keys(stemmen()).filter(isWoord);
+    this.opt = opt; this.gevonden = 0;
+    if (opt.direct === "lr") return Spel.start(opt);
+    if (opt.direct === "zoek") return this.nieuweRonde();
     this.keuze();
   },
   keuze(eerste = "ZOEK DE STEM") {
@@ -1420,7 +1533,9 @@ const G = {
     stilte("babbel");
     await K.koor(this.doel.woord, v.stemmen, "", null);
     if (bezig !== mijn + 1) return;
-    if (VT) { await VT.na("gehoor", this.gevonden); if (bezig !== mijn + 1) return; }
+    if (this.opt?.vinden && this.gevonden >= this.opt.vinden) return DEEL.klaar("gehoor");
+    if (VT && !CAR?.aan) { await VT.na("gehoor", this.gevonden); if (bezig !== mijn + 1) return; }
+    if (this.opt?.direct === "zoek") return this.nieuweRonde();
     this.keuze("VOLGENDE STEM");
   },
   stop() { this.actief = false; this.zoekWoordWeg(); Spel.stop(); stilte(); intro.m.visible = false; for (const f of figuren) f.g.visible = false; lampje.material.opacity = 0; },
@@ -1431,13 +1546,24 @@ const G = {
 // ═════════════════════════════════════════════════════════════════════
 const slotPaneel = new Paneel(.7, .13, 1024); slotPaneel.rand = false;
 const DEEL = {
-  pakket: () => pakket, modus: () => modus, bezig: () => bezig, nieuw: () => ++bezig, start: m => start(m), bouwMenu: () => bouwMenu(), spreekt: () => !!opname,
+  pakket: () => pakket, modus: () => modus, bezig: () => bezig, nieuw: () => ++bezig, start: (m, opt) => start(m, opt), bouwMenu: () => bouwMenu(), spreekt: () => !!opname,
+  VT: () => VT, heeft: m => !!MODI[m] && MAG(m), stoppen: () => stoppen(), carriere: () => !!CAR?.aan,
+  // tussen twee scènes: alles uit, het donker in (de telefoon gaat zo)
+  donker() {
+    if (modus) MODI[modus].stop?.();
+    ++bezig; stilte(); stofWeg(); verbergMenu(); verbergNamen(); slotPaneel.m.visible = false; intro.m.visible = false;
+    zaal.visible = false; U.uBasis.value = 0; for (const f of figuren) f.g.visible = false;
+    lessenaar.m.visible = false; knop.visible = false; lamp.visible = false; kaart.material.opacity = 0; groot.material.opacity = 0;
+  },
   zetels, figuren, figurenReset, zetelVan, lrKleur, normT, lijkt, wijsStraal, GEEST_VORM, C, KATHEDER,
   toonZaal() { zaal.visible = true; knop.visible = false; lamp.visible = false; lessenaar.m.visible = false; monitor.material.opacity = 0; intro.m.visible = false; },
   zaalKleuren: () => zaal.children.filter(c => c.material?.uniforms?.uKleur).map(c => c.material.uniforms.uKleur.value),
-  einde(m) {
-    const welk = modus; kern.meet("einde", { modus: welk });
-    slotPaneel.zet([], rij([{ tekst: "NOG EENS", vol: true, actie: () => { slotPaneel.m.visible = false; start(welk); } },
+  // het ene eindsignaal van elke ervaring: in de carrière door naar de volgende scène, in vrij spel het slotpaneel
+  klaar(m, info) { return DEEL.einde(m, info); },
+  einde(m, info) {
+    if (CAR?.aan) return CAR.klaar(modus, info);
+    const welk = modus, opt = startOpt; kern.meet("einde", { modus: welk });
+    slotPaneel.zet([], rij([{ tekst: "NOG EENS", vol: true, actie: () => { slotPaneel.m.visible = false; start(welk, opt); } },
       { tekst: "MENU", actie: () => { slotPaneel.m.visible = false; bouwMenu(); toonMenu(); } },
       { tekst: "LOBBY", actie: () => { slotPaneel.m.visible = false; stoppen(); } }], 20, 100, { W: 1024 }));
     const toon = () => setTimeout(() => { if (modus !== welk) return; slotPaneel.m.position.copy(voorJe(1.15, -.48)); kijkNaar(slotPaneel.m); slotPaneel.m.visible = true; }, 2500);
@@ -1455,11 +1581,15 @@ const MODI = { katheder: K, archief: A, gehoor: G, ontwijk: SP.ontwijk, aanzet: 
 if (kern.LAB) import("/kamer/vr/aanschuif.js").then(x => { MODI.talkshow = x.maakAanschuiven(DEEL); window.ek && (window.ek.T = MODI.talkshow); })
   .catch(() => document.querySelector('[data-modus="talkshow"]')?.remove());
 // DE RODE DRAAD (de voorlichter die belt, je binnenstem) staat los; weg = alles zoals het was
-let VT = null;
+let VT = null, CAR = null;
+// speeltuin: de CARRIÈRE (carriere.js), het verhaal van begin tot eind; zonder dat bestand alleen vrij spel
+if (kern.LAB) import("/kamer/vr/carriere.js").then(x => { CAR = x.maakCarriere(DEEL); window.ek && (window.ek.CAR = CAR); toonStart(); })
+  .catch(() => document.body.classList.add("vrij"));
 import("/kamer/vr/verteller.js").then(x => { VT = x.maakVerteller(DEEL); VT.lobby(); window.ek && (window.ek.VT = VT); }).catch(() => {});
 const NAMEN = { gehoor: "LUISTEREN", katheder: "SPREKEN", archief: "HERBELEVEN", ontwijk: "ONTWIJKEN", aanzet: "AANZETTEN", zomer: "UITSTELLEN", talkshow: "AANSCHUIVEN" };
 function bouwMenu() {
   if (!modus) return;
+  if (CAR?.aan) return menu.zet([{ tekst: "ECHOKAMER", grootte: 26, gewicht: 200, spatie: 18, na: 0 }], rij(CAR.menuRij(), 200, 96));
   const m = MODI[modus], k = [];
   const rijen = kern.LAB ? [["gehoor", "katheder", "ontwijk", "archief"], ["aanzet", "zomer", "talkshow"]] : [["gehoor", "katheder"], ["ontwijk", "archief"]];
   rijen.forEach((r, i) => k.push(...rij(r.filter(x => MODI[x]).map(x => ({ tekst: NAMEN[x], gekozen: modus === x, actie: () => start(x) })), 118 + i * 84, 74)));
@@ -1483,7 +1613,7 @@ invoer.menu = () => { bouwMenu(); toonMenu(); };
 invoer.kies = (ray, c) => MODI[modus]?.klik?.(ray, c);
 invoer.stok = pos => { audio(); klank(pos, "tik"); puls(pos, modus === "gehoor" ? 1.6 : 1.2); };
 invoer.spreek = aan => MODI[modus]?.spreek ? MODI[modus].spreek(aan) : aan ? startSpreken(false) : (opname && !opname.knop && stopSpreken());
-invoer.tik = (nu, dt) => { MODI[modus]?.tik?.(nu, dt); lampTik(); if (modus) VT?.tik(nu); };
+invoer.tik = (nu, dt) => { if (CAR?.gepauzeerd) return; MODI[modus]?.tik?.(nu, dt); lampTik(); if (modus) VT?.tik(nu); };
 invoer.terug = () => stoppen();
 // alleen bij de controllers, en ze verdwijnen vanzelf: zo doen Quest-spellen het ook
 const HINTS = {
@@ -1506,8 +1636,10 @@ function meetEinde(hoe) {
   kern.meet("modus_einde", { modus: meetModus.m, sec: Math.round((performance.now() - meetModus.t) / 1000), meters: Math.round(kern.meetStand.meters || 0), hoe });
   meetModus.m = null;
 }
-async function start(m) {
+let startOpt = {};
+async function start(m, opt = {}) {
   if (!MAG(m)) m = "katheder";
+  startOpt = opt;
   meetEinde(modus === m ? "opnieuw" : "wissel");
   meetModus.m = m; meetModus.t = performance.now(); kern.meetStand.modus = m; kern.meetStand.meters = 0;
   const SFEER = { katheder: ["zaal", .16], archief: ["dwalen", .12], gehoor: ["zaal", .09], ontwijk: ["spanning", .09], aanzet: ["zaal", .14], zomer: [null], talkshow: ["zaal", .1] };
@@ -1527,32 +1659,61 @@ async function start(m) {
   naamStijl.schaal = m === "archief" ? .55 : 1; naamStijl.serif = m === "archief";
   Object.assign(hintTekst, HINTS[m]); toonHints(16); stofWeg();
   const mijn = bezig;        // de titel: één werkwoord, van stof, dat samenwaait en weer uiteenwaait
-  setTimeout(() => { if (bezig === mijn && modus === m && !/^#(beeld|film)/.test(location.hash)) stof(NAMEN[m], voorJe(4.5, m === "zomer" ? 2.6 : 1.0), { hoogte: .34, duur: 2.4 }); }, 650);
-  // de rode draad (speeltuin): voor een nieuw hoofdstuk gaat eerst de telefoon, in het donker
-  if (VT?.heeftVoor(m) && !/^#(beeld|film)/.test(location.hash)) {
+  setTimeout(() => { if (bezig === mijn && modus === m && !/^#(beeld|film)/.test(location.hash)) if (opt.titel !== "") stof(opt.titel || NAMEN[m], voorJe(4.5, m === "zomer" ? 2.6 : 1.0), { hoogte: .34, duur: 2.4 }); }, 650);
+  // de rode draad: voor een nieuw hoofdstuk gaat eerst de telefoon, in het donker (in de carrière regelt carriere.js dat)
+  if (!CAR?.aan && VT?.heeftVoor(m) && !/^#(beeld|film)/.test(location.hash)) {
     zaal.visible = false; U.uBasis.value = 0; for (const f of figuren) f.g.visible = false;
     await VT.voor(m, () => bezig === mijn && modus === m);
     if (bezig !== mijn || modus !== m) return;
   }
-  await MODI[m].begin();
+  await MODI[m].begin(opt);
 }
-const MET_MIC = new Set(["katheder", "ontwijk", "aanzet", "zomer", "talkshow"]);
+const MET_MIC = new Set(["katheder", "speechen", "ontwijk", "aanzet", "zomer", "talkshow"]);
+// vrij spel: wat op zichzelf staat heeft een eigen tegel; die wijst naar een ruimte met opties
+const TEGELS = {
+  gehoor: () => ["gehoor", kern.LAB ? { direct: "zoek" } : {}],
+  herkennen: () => ["gehoor", { direct: "lr", titel: "HERKENNEN" }],
+  katheder: () => ["katheder", kern.LAB && K.stand === "speech" ? { stand: "woorden" } : {}],
+  speechen: () => ["katheder", { stand: "speech", titel: "SPEECHEN" }],
+};
 // publiek alleen wat af is; de rest staat in de speeltuin (/kamer/lab/)
 const PUBLIEK = ["katheder", "archief", "gehoor", "ontwijk"], MAG = m => kern.LAB || PUBLIEK.includes(m);
 if (!kern.LAB) for (const b of document.querySelectorAll("[data-modus]")) if (!MAG(b.dataset.modus)) b.remove();
 if (kern.LAB) document.body.classList.add("lab");
-async function betreden(m) {
+async function betreden(tegel) {
   if (!pakket) return;
+  const [m, opt] = TEGELS[tegel]?.() || [tegel, {}];
   // de microfoon vragen we hier, in de lobby: midden in de bril kan de Quest geen toestemmingsvraag tonen
-  if (MET_MIC.has(m) && !stem.mic && stem.staat !== "geweigerd") {
+  if (MET_MIC.has(tegel) && !stem.mic && stem.staat !== "geweigerd") {
     stem.staat = "vraagt"; toonMic(); await micAan(); toonMic();
     if (navigator.userActivation && !navigator.userActivation.isActive) return;      // de vraag duurde te lang voor de bril: tik nog een keer
   }
   $("lobby").hidden = true;
   await bril(stoppen);
-  start(m);
+  start(m, opt);
 }
+// de carrière: de microfoon één keer vragen (in de lobby, zie hierboven), dan het verhaal in
+async function betredenCarriere(vanaf) {
+  if (!pakket || !CAR) return;
+  if (!stem.mic && stem.staat !== "geweigerd") {
+    stem.staat = "vraagt"; toonMic(); await micAan(); toonMic();
+    if (navigator.userActivation && !navigator.userActivation.isActive) return;
+  }
+  $("lobby").hidden = true;
+  await bril(stoppen);
+  CAR.start(vanaf);
+}
+function toonStart() {
+  if (!CAR) return;
+  const v = CAR.voortgang(), bezig = typeof v === "number" && v > 0;
+  $("carstand").textContent = bezig ? "verder" : v === "klaar" ? "nog eens" : "";
+  $("opnieuw").hidden = !bezig;
+}
+$("carriere").addEventListener("click", () => { const v = CAR?.voortgang(); betredenCarriere(typeof v === "number" ? v : 0); });
+$("opnieuw").addEventListener("click", () => betredenCarriere(0));
+$("vrijspel").addEventListener("click", () => { document.body.classList.toggle("vrij"); $("vrijspel").textContent = document.body.classList.contains("vrij") ? "‹ carrière" : "vrij spel"; });
 function stoppen() {
+  CAR?.stop(); toonStart();
   meetEinde("lobby"); kern.meetStand.modus = null; kern.sfeer(null);
   if (modus) MODI[modus].stop?.();
   VT?.stil(); VT?.lobby();

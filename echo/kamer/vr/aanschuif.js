@@ -223,8 +223,9 @@ export function maakAanschuiven(X) {
 
   const S = {
     fase: null, lopen: false, vliegen: false, stralen: true,
-    async begin() {
-      const m = nieuw();
+    // opt.tafel: welke tafel (carrière: de tafel waarin je minister bent); anders om de beurt
+    async begin(opt = {}) {
+      const m = nieuw(); this.opt = opt;
       audio(); stilte();
       X.verbergZaal(); studio.visible = false; kleed.visible = false; X.figurenReset(false);
       U.uBasis.value = .03;
@@ -235,8 +236,9 @@ export function maakAanschuiven(X) {
       const p = await haalPakket();
       if (m !== mijn()) return;
       if (!p?.tafels?.length) { X.einde?.(); return; }
-      const i = (+localStorage.getItem("ek-aanschuif") || 0) % p.tafels.length;
-      localStorage.setItem("ek-aanschuif", String(i + 1));
+      const gekozen = opt.tafel ? p.tafels.findIndex(t => String(t.id) === String(opt.tafel)) : -1;
+      const i = gekozen >= 0 ? gekozen : (+localStorage.getItem("ek-aanschuif") || 0) % p.tafels.length;
+      if (gekozen < 0) localStorage.setItem("ek-aanschuif", String(i + 1));
       const t = this.tafel = p.tafels[i];
       this.vl = p.voorlichter || {};
       this.verboden = t.briefing ? new RegExp(t.briefing.test, "i") : null;
