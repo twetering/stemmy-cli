@@ -1,5 +1,5 @@
 // CARRIÈRE — één doorlopend verhaal: je wordt gekozen, leert de zaal, houdt je maidenspeech, stelt als Kamerlid
-// vragen, wordt minister, schuift aan bij een talkshow, ontwijkt Kamervragen, stelt alles uit, en valt.
+// vragen, knipt soundbites voor de tijdlijn, wordt minister, schuift aan bij een talkshow, ontwijkt Kamervragen, stelt alles uit, en valt.
 // Daarna zweef je door wat er van al die woorden over is (Herbeleven als epiloog).
 //
 // Je kiest niets en klikt bijna niets: deze regisseur start elke scène met de juiste opties (zie app.js start(m, opt)),
@@ -24,6 +24,8 @@ export const SCENES = [
   { id: "oefenen", modus: "katheder", opt: { oefen: OEFEN, titel: "OEFENEN" }, bel: ["c_oefenen"] },
   { id: "speech", modus: "katheder", opt: { speech: 0, titel: "SPREKEN" }, bel: ["c_speech"], mic: true },
   { id: "vragen", modus: "ontwijk", opt: { fase: "andersom", schoten: 5, andersomDuur: 80, titel: "VRAGEN" }, bel: ["c_vragen"] },
+  // het medialandschap: niemand kijkt naar debatten, ze kijken filmpjes. Wat je knipt, maakt je minister
+  { id: "scoren", modus: "scoren", opt: { titel: "SCOREN" }, bel: ["c_scoren"] },
   { id: "benoemd", modus: "talkshow", opt: { tafel: 25032, titel: "AANSCHUIVEN" }, bel: ["c_benoemd"], denk: "d_benoemd", mic: true },
   { id: "uitstellen", modus: "klok", opt: { duur: 60 }, bel: ["c_uitstellen"] },
   { id: "apb", modus: "ontwijk", opt: { fase: "vragen", duur: 75, val: true, titel: "ONTWIJKEN" }, bel: ["c_apb"] },

@@ -12,6 +12,9 @@ De drie spelen van de Echokamer: echte zinnen uit de transcripten, geknipt zoals
   DE AANZET         zinnen die beginnen met een vaste aanzet ('Is de minister het met mij eens dat…'), met de
                     seconde waarop de afmaker begint; en de Kamerpraatschool: ~100 formules, alleen de formule.
   NA DE ZOMER       uitstel van het kabinet, met hoeveel tijd elk antwoord kost; toezeggingen.
+  SCOREN            soundbites die het doen op sociale media (fel, aanval, theaterwoorden, wij-zij, klemzetten; naar
+                    Utrecht Data School, 'Spelen met vuur', 2023) tegenover inhoud (amendementen, procenten, uitvoering).
+                    De keuze staat in scoren.json (gekozen met een taalmodel uit de transcripten).
   DWALEN            per fractie een paar woorden die zij 'bezit' (Fightin' Words), elk in een echte zin.
 
 Geen nieuwe zoekvragen: alles komt uit de transcripten die al in data/transcript staan.
@@ -126,6 +129,10 @@ ZOMER = [
                                               r"dat kan ik toezeggen|die toezegging (doe|geef) ik", z), 3, 20, 10),
 ]
 
+# Scoren: de gekozen zinnen (debat, fragment, zin) → groep viraal of inhoud
+_SC = json.loads((Path(__file__).parent / "scoren.json").read_text()) if (Path(__file__).parent / "scoren.json").exists() else {}
+SCOREN = {(r["d"], r["f"], r["z"]): (g, r.get("soort")) for g in ("viraal", "inhoud") for r in _SC.get(g, [])}
+
 BEZIT = {"PVV": "asielzoekers, grenzen, hamas, wolf, boodschappen, islam, nederlanders, asielstop",
          "GL-PvdA": "zekerheid, kraamzorg, extreem, uitzendkrachten, sociale, abonnement",
          "VVD": "motie, amendement, ondernemers, defensie, veiligheid",
@@ -203,6 +210,9 @@ def kandidaten() -> dict[str, list[dict]]:
         if ":" in z:
             continue
         basis = dict(t=t, zin=z, n=n, wie=wie, partij=partij)
+        sc = SCOREN.get((t["debat"], t["fragment"], z))
+        if sc:
+            per[sc[0]].append(dict(basis, groep=sc[0], soort=sc[1]))
         for gid, rol_, test, lo, hi, _ in NEEN + ZOMER:
             if lo <= n <= hi and (rol_ == "*" or rol_ == wie) and test(l):
                 per[gid].append(dict(basis, groep=gid))
@@ -320,6 +330,9 @@ def plan(per: dict[str, list[dict]]) -> list[tuple[str, dict, str]]:
             continue
         for k in kies(per[gid], int(n * 1.5)):
             taken.append((gid, k, k["zin"]))
+    for g in ("viraal", "inhoud"):
+        for k in per[g]:
+            taken.append((g, k, k["zin"]))
     for aid, *_ in AANZETTEN:
         for k in kies(per["aanzet:" + aid], 12):
             taken.append(("aanzet:" + aid, k, k["zin"]))
@@ -334,7 +347,7 @@ def plan(per: dict[str, list[dict]]) -> list[tuple[str, dict, str]]:
     return taken
 
 
-DOEL = {**{g: n for g, *_, n in NEEN + ZOMER}}
+DOEL = {**{g: n for g, *_, n in NEEN + ZOMER}, "viraal": 60, "inhoud": 60}
 
 
 def bezit_doel(g: str) -> int:
@@ -397,6 +410,8 @@ def oogst(alleen: list[str] | None = None):
             it.update(formule=k["formule"], niveau=k["niveau"])
         if g.startswith("bezit:"):
             it.update(woord=k["woord"], **woordtijd(m.get("woorden"), k["woord"]))
+        if g in ("viraal", "inhoud"):
+            it["soort"] = k.get("soort")
         if g == "uitstel":
             it["maanden"], it["label"] = maanden(k["zin"])
         tel[g] += 1

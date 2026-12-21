@@ -8,6 +8,8 @@
 //                              jij zegt de aanzet, wijst iemand aan, die maakt af. Tot de laatste aanzet.
 //   klok     DE KLOK           (Uitstellen, nieuw) jij bent minister: stel elke eis uit tot na het zomerreces;
 //                              na de zomer komt alles terug.
+//   scoren   SCOREN            jij knipt soundbites uit het debat voor de tijdlijn; inhoud valt van het scherm,
+//                              soundbites gaan rond tot de zaal ze naspeelt. Daarna jij: één zin (Utrecht Data School).
 //   zomer    NA DE ZOMER       (oud) je hangt aan de rand. Je roept om hulp; het kabinet komt erop terug. Elk antwoord
 //                              kost tijd. Een toezegging, een hamer, een schorsing. En dan loslaten.
 //
@@ -1410,5 +1412,313 @@ export function maakSpelen(X) {
     },
   };
 
-  return { ontwijk: O, aanzet: A, zomer: Z, klok: KL, gehaald, NODIG, meet, vergelijk };
+  // ══════════════════════════════════════════════════════════════════════════════════════════════════
+  //  V · SCOREN — de zaal als podium, het scherm als publiek
+  // ══════════════════════════════════════════════════════════════════════════════════════════════════
+  // Naar Utrecht Data School, 'Spelen met vuur' (2023): Kamerleden delen tijdens het debat geknipte fragmenten van
+  // zichzelf en partijgenoten; hoe feller, emotioneler en sensationeler, hoe meer bereik. De Kamer als bühne.
+  // In de zaal praten Kamerleden door elkaar: inhoud (amendementen, procenten, uitvoering) en soundbites (schandalig,
+  // poppenkast, ja of nee, stap op, de mensen thuis). Jij knipt. Boven de zaal hangt het scherm: een tijdlijn die zelf
+  // doorscrolt. Een soundbite blijft rondgaan en wordt steeds harder nagezegd, de tribune achter je stroomt vol en
+  // klapt; inhoud speelt één keer, blikkerig, en valt van het scherm. Hoe meer je knipt, hoe meer de zaal voor het
+  // scherm gaat spelen. Aan het eind: jij. Eén zin. En de hele zaal zegt hem na.
+  const FEED = V(0, 2.95, -4.3), SCHERM_B = .62, SCHERM_H = 1.1, RIJ = 1.22, SCOORDUUR = 80;
+  const SNIJ = /schand|schaam|bizar|absurd|walg|poppenkast|circus|toneel|theater|klucht|onacceptabel|onzin|ja of nee|stap op|opstappen|aftreden|naar huis|weg ermee|mensen thuis|den haag|elite|leugen|gelogen|lieg|hypocriet|puinhoop|chaos|schande|te gek|belachelijk|ongelooflijk|verraad|corrupt|zat\b|genoeg|nooit|altijd|iedereen|niemand/;
+  const schermG = new THREE.Group(); schermG.position.copy(FEED); schermG.visible = false; scene.add(schermG);
+  {         // het toestel: een afgeronde rechthoek van licht, het enige scherm in de zaal
+    const r = .07, w = SCHERM_B / 2 + .05, h = SCHERM_H / 2 + .05, s = [];
+    const hoek = (cx, cy, a0) => { for (let i = 0; i < 8; i++) { const a = a0 + i / 8 * Math.PI / 2, b = a0 + (i + 1) / 8 * Math.PI / 2; s.push(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 0, cx + Math.cos(b) * r, cy + Math.sin(b) * r, 0); } };
+    hoek(w - r, h - r, 0); hoek(-w + r, h - r, Math.PI / 2); hoek(-w + r, -h + r, Math.PI); hoek(w - r, -h + r, Math.PI * 1.5);
+    s.push(-w + r, h, 0, w - r, h, 0, -w + r, -h, 0, w - r, -h, 0, -w, -h + r, 0, -w, h - r, 0, w, -h + r, 0, w, h - r, 0);
+    schermG.add(lijnen(s, lijnMateriaal(0xbfd6ff, 2)));
+  }
+  const rec = bol(0xff3b3b, .03); rec.material.opacity = 0; schermG.add(rec); rec.position.set(0, -SCHERM_H / 2 - .14, 0);
+  // likes: lichtjes die van de tribune (achter je) over je hoofd naar het scherm vliegen
+  const vonken = [];
+  for (let i = 0; i < 90; i++) { const b = bol(0xffc4d2, .05); b.material.opacity = 0; b.visible = false; vonken.push({ b, t0: 0, duur: 1, van: V(), naar: V(), aan: false }); }
+  let blipBuf = null;
+  function blip(pos, gain = .16) {         // een notificatie: kort, hoog, een beetje glazig
+    if (!blipBuf) {
+      const ac = kern.ac, n = Math.round(ac.sampleRate * .12); blipBuf = ac.createBuffer(1, n, ac.sampleRate); const d = blipBuf.getChannelData(0);
+      for (let i = 0; i < n; i++) { const t = i / ac.sampleRate; d[i] = (Math.sin(t * 2 * Math.PI * 1568) * .6 + Math.sin(t * 2 * Math.PI * 2349) * .4) * Math.min(1, t * 400) * Math.exp(-t * 38) * .5; }
+    }
+    return speel(blipBuf, pos, { soort: "like", gain, nat: .15, ref: 1.2, snelheid: .9 + Math.random() * .25 });
+  }
+  function kaartBeeld(m, buf, viraal, warm = 0) {    // geen woorden: alleen de vorm van de stem, als een golf op een scherm
+    const { c, ctx, tex } = m.userData, W = c.width, H = c.height;
+    ctx.clearRect(0, 0, W, H);
+    const g = ctx.createLinearGradient(0, 0, 0, H);
+    g.addColorStop(0, viraal ? `rgba(${120 + warm * 100},${70 + warm * 20},${120 - warm * 40},.75)` : "rgba(70,78,92,.7)"); g.addColorStop(1, "rgba(10,12,18,.85)");
+    ctx.fillStyle = g; ctx.beginPath(); ctx.roundRect(4, 4, W - 8, H - 8, 26); ctx.fill();
+    if (buf) {
+      const d = buf.getChannelData(0), n = 64, stap = Math.floor(d.length / n), mid = H * .52;
+      ctx.fillStyle = viraal ? "rgba(255,236,240,.92)" : "rgba(200,208,220,.6)";
+      for (let i = 0; i < n; i++) {
+        let s = 0; for (let j = 0; j < stap; j += 32) s = Math.max(s, Math.abs(d[i * stap + j] || 0));
+        const h = Math.max(3, Math.min(1, s * 1.8) * H * .3), x = W * .1 + i * (W * .8 / n);
+        ctx.fillRect(x, mid - h / 2, W * .8 / n * .55, h);
+      }
+    }
+    tex.needsUpdate = true;
+  }
+  const SC = {
+    fase: null, lopen: false, vliegen: false, stralen: true, kaarten: [], sprekers: [], rij: [],
+    async begin(opt = {}) {
+      const m = nieuw(); this.opt = opt;
+      X.toonZaal(); stilte(); plaats(V(0, 0, 0), X.C); kijkOmlaag(-.05); U.uBasis.value = .035; X.figurenReset(true);
+      this.kleur = X.zaalKleuren().map(c => c.clone());
+      schermG.visible = true; schermG.lookAt(0, 1.6, 0); rec.material.opacity = 0;
+      tribune.g.visible = true; for (const t of tribune.mensen) t.m.material.opacity = 0;
+      tribune.mist.geometry.attributes.position.array.fill(-999); tribune.mist.geometry.attributes.position.needsUpdate = true; tribune.n = 0;
+      Object.assign(this, { fase: "intro", sprekers: [], kaarten: [], rij: [], spelend: null, volgende: 0, scroll: 0, geknipt: 0, viraal: 0, inhoud: 0,
+        fans: 0, t0: 0, jij: null });
+      this.v = schud(groep("viraal")); this.i = schud(groep("inhoud")); this.vi = 0; this.ii = 0;
+      for (const id of [...this.v.slice(0, 4), ...this.i.slice(0, 4)]) laad(id).catch(() => {});
+      await wacht(1400); if (m !== mijn()) return;
+      this.fase = "debat"; this.t0 = klok(); this.volgende = klok() + .4;
+    },
+    // hoeveel de zaal al voor het scherm speelt: begint bij een kwart soundbites, loopt op met wat jij knipt
+    vuur() { return Math.min(.85, .25 + this.viraal * .07 + (klok() - this.t0) / 400); },
+    async praat() {        // de zaal: een Kamerlid zegt iets, inhoud of soundbite
+      const viraal = Math.random() < this.vuur() && this.v.length;
+      const id = viraal ? this.v[this.vi++ % this.v.length] : this.i[this.ii++ % Math.max(1, this.i.length)];
+      if (!id) return;
+      const p = it(id).partij, bezet = new Set(this.sprekers.map(s => s.f));
+      const vrij = X.figuren.filter(f => !bezet.has(f) && f.z.pos.z < -1.2), eigen = vrij.filter(f => f.z.partij === p);
+      const f = kies(eigen.length ? eigen : vrij); if (!f) return;
+      const s = { f, id, viraal: !!viraal, t0: klok(), eind: klok() + 4 };
+      this.sprekers.push(s);
+      const r = await klinkt(id, f.z.pos.clone().add(V(0, .3, 0)), { soort: "zaal", gain: viraal ? 1.15 : .95, ref: 2, nat: .32, puls: viraal ? 1.5 : 1 });
+      if (!r) { this.sprekers.splice(this.sprekers.indexOf(s), 1); return; }
+      s.buf = r.buf; s.eind = s.t0 + r.buf.duration; s.stem = r.v;
+      for (const id2 of [this.v[this.vi % this.v.length], this.i[this.ii % this.i.length]]) if (id2) laad(id2).catch(() => {});
+    },
+    // knippen: wie praat er (of praatte net) waar je naar wijst? Anders: wie het laatst begon
+    klik(ray) {
+      if (this.fase !== "debat") return false;
+      const r = ray.ray || ray, nu = klok();
+      const kans = this.sprekers.filter(s => s.buf && !s.geknipt && nu < s.eind + 1.4);
+      let best = null, hoek = 16;
+      for (const s of kans) {
+        const d = s.f.z.pos.clone().sub(r.origin).normalize(), h = THREE.MathUtils.radToDeg(Math.acos(Math.min(1, d.dot(r.direction))));
+        if (h < hoek) { hoek = h; best = s; }
+      }
+      if (!best) { klank(r.origin.clone().add(r.direction.clone().multiplyScalar(3)), "knop", .5); return true; }
+      this.knip(best); return true;
+    },
+    // de spreekknop (spatie, X): knip wie er net begon
+    spreek(aan) { if (!aan || this.fase !== "debat") return; const s = this.sprekers.filter(s => s.buf && !s.geknipt && klok() < s.eind + 1.4).sort((a, b) => b.t0 - a.t0)[0]; if (s) this.knip(s); },
+    knip(s) {
+      s.geknipt = true; this.geknipt++;
+      if (s.viraal) this.viraal++; else this.inhoud++;
+      kern.meet("spel", { wat: "knip", viraal: s.viraal, soort: it(s.id).soort || null });
+      const van = s.f.z.pos.clone().add(V(0, .35, 0));
+      klank(van, "knop", .9); setTimeout(() => klank(van, "knop", .7), 70); puls(van, 1.6); bevestig();
+      for (const c of controllers) tril(c, .4, 60);
+      const m = vlak(SCHERM_B, SCHERM_H, 512); m.renderOrder = 6; m.material.opacity = .95; m.position.copy(van); m.scale.setScalar(.25); scene.add(m);
+      kaartBeeld(m, s.buf, s.viraal);
+      const k = { m, id: s.id, buf: s.buf, viraal: s.viraal, stand: "vliegt", t: klok(), van, rondes: 0 };
+      this.kaarten.push(k);
+      // het algoritme: wat net geknipt is, komt meteen; soundbites voor de rest uit
+      const i = this.rij.findIndex(x => x.rondes > 0); i < 0 ? this.rij.push(k) : this.rij.splice(i, 0, k);
+    },
+    // het scherm scrolt: de volgende kaart schuift erin en speelt vanzelf
+    async scrol() {
+      const k = this.rij.shift(); if (!k) return;
+      const m = mijn(), oud = this.spelend; this.spelend = k;
+      if (oud && oud.stand === "speelt") {
+        if (oud.viraal) { oud.stand = "boven"; oud.t1 = klok(); this.rij.push(oud); }    // weg naar boven, en straks komt hij terug
+        else { oud.stand = "valt"; oud.t1 = klok(); }
+      }
+      klank(FEED, "knop", .25); puls(FEED, k.viraal ? 1 : .45);
+      k.stand = "speelt"; k.t1 = klok(); k.rondes++;
+      const n = this.rij.filter(x => x.viraal).length + (k.viraal ? 1 : 0);
+      if (k.viraal) {
+        kaartBeeld(k.m, k.buf, true, Math.min(1, k.rondes / 4));
+        const v = speel(k.buf, FEED, { soort: "feed", gain: Math.min(1.5, .8 + k.rondes * .12), hoog: 420, filter: 3600, nat: .2 + k.rondes * .12, ref: 2.5 });
+        this.likes(Math.min(26, 5 + k.rondes * 4 + n * 2), k.buf.duration);
+        // vanaf de tweede ronde zegt de zaal hem na: eerst één Kamerlid, dan meer
+        const na = Math.min(6, k.rondes - 1 + Math.floor(this.viraal / 4));
+        for (let j = 0; j < na; j++) setTimeout(() => {
+          if (m !== mijn() || this.fase !== "debat") return;
+          const f = kies(X.figuren); f.m.material.opacity = .9;
+          speel(k.buf, f.z.pos.clone().add(V(0, .3, 0)), { soort: "na", gain: .55, nat: .6, ref: 1.6, snelheid: .97 + Math.random() * .06 }); puls(f.z.pos, .9);
+        }, 500 + j * (380 + Math.random() * 300));
+        // hoe voller de tijdlijn, hoe sneller hij doordraait (en dan over elkaar heen)
+        k.door = klok() + Math.max(1.1, k.buf.duration * Math.max(.35, 1 - n / 10)) + .25;
+        void v;
+      } else {
+        speel(k.buf, FEED, { soort: "feed", gain: .7, hoog: 500, filter: 3200, nat: .12, ref: 2.5 });
+        setTimeout(() => { if (m === mijn()) blip(FEED.clone().add(V(0, .3, 0)), .08); }, k.buf.duration * 700);
+        k.door = klok() + k.buf.duration + .5;
+      }
+    },
+    likes(n, duur = 2, sterk = 1) {
+      const h = hoofd();
+      for (let j = 0; j < n; j++) {
+        const v = vonken.find(v => !v.aan); if (!v) break;
+        const t = tribune.mensen[Math.floor(Math.random() * tribune.mensen.length)];
+        v.van.copy(t.g.position).add(V(0, .6, 0)); v.naar.copy(FEED).add(V((Math.random() - .5) * SCHERM_B, (Math.random() - .5) * SCHERM_H, .05));
+        v.mid = h.clone().add(V((Math.random() - .5) * 2, .9 + Math.random() * .8, 0));
+        v.t0 = klok() + Math.random() * duur * .8; v.duur = 1.1 + Math.random() * .6; v.aan = true; v.b.visible = true; v.raak = false; v.sterk = sterk;
+      }
+      // wie liket, blijft: de tribune stroomt langzaam vol (achter je, als je omkijkt)
+      for (let j = 0; j < Math.ceil(n / 6) && this.fans < tribune.mensen.length; j++) { const f = tribune.mensen[(this.fans++ * 29) % tribune.mensen.length]; f.m.material.opacity = .55; }
+      // de studio: applaus van achteren
+      const m = mijn(), k = Math.min(30, Math.round(n * 1.2));
+      for (let j = 0; j < k; j++) setTimeout(() => { if (m !== mijn()) return; const t = kies(tribune.mensen); klank(t.g.position, "bonk", (.12 + Math.random() * .2) * sterk); puls(t.g.position, .3); }, 300 + j * 45 + Math.random() * 400);
+    },
+    tik(nu, dt) {
+      figurenRust(nu); oor.tik(nu, dt);
+      for (const t of tribune.mensen) if (t.m.material.opacity > 0) t.m.position.y = .26 + Math.sin(nu * 2.1 + t.fase) * .03;
+      if (this.fase === "debat") {
+        const f = (nu - this.t0) / (this.opt?.duur || SCOORDUUR);
+        // de zaal: twee, soms drie stemmen tegelijk
+        this.sprekers = this.sprekers.filter(s => { const nog = nu < s.eind + 1.6; s.f.m.material.opacity = nog ? (nu < s.eind ? (s.viraal ? .95 : .7) : .55) : X.RUST ?? .42; return nog; });
+        const tegelijk = f < .3 ? 1 : f < .7 ? 2 : 3;
+        if (nu > this.volgende && this.sprekers.filter(s => nu < s.eind).length < tegelijk) { this.volgende = nu + 1.2 + Math.random() * 1.6; this.praat(); }
+        // het scherm draait door zodra er iets op staat
+        if (this.rij.length && (!this.spelend || nu > this.spelend.door)) this.scrol();
+        else if (this.spelend && nu > this.spelend.door + 4 && this.spelend.stand === "speelt" && !this.spelend.viraal) { this.spelend.stand = "valt"; this.spelend.t1 = nu; this.spelend = null; }
+        // het licht: van de warme zaal naar het koude licht van een scherm, met elke soundbite
+        const koud = Math.min(1, this.viraal / 9), blauw = new THREE.Color(0x7fa8ff);
+        X.zaalKleuren().forEach((c, i) => c.copy(this.kleur[i]).lerp(blauw, koud * .55));
+        if (f >= 1 || (this.viraal >= 10 && f > .55)) this.storm();
+      }
+      // de kaarten
+      for (const k of this.kaarten) {
+        if (k.stand === "vliegt") {
+          const g = Math.min(1, (nu - k.t) / 1.1), e = 1 - Math.pow(1 - g, 3), onder = FEED.clone().add(V(0, -RIJ, 0));
+          k.m.position.lerpVectors(k.van, onder, e).add(V(0, Math.sin(g * Math.PI) * .6, 0)); k.m.scale.setScalar(.25 + .75 * e * .7);
+          k.m.material.opacity = .9; if (g >= 1) k.stand = "wacht";
+        } else if (k.stand === "wacht" && !k.viraal && k.rondes > 0 && !this.rij.includes(k)) { k.stand = "valt"; k.t1 = nu;     // inhoud komt nooit terug
+        } else if (k.stand === "wacht") {
+          const plek = this.rij.indexOf(k); k.m.position.lerp(FEED.clone().add(V(0, -RIJ * (1 + Math.max(0, plek) * .15), -.02)), Math.min(1, dt * 4));
+          k.m.scale.setScalar(.7); k.m.material.opacity = Math.max(.15, .6 - plek * .1);
+        } else if (k.stand === "speelt") {
+          k.m.position.lerp(FEED, Math.min(1, dt * 7)); k.m.scale.setScalar(THREE.MathUtils.lerp(k.m.scale.x, 1, dt * 7)); k.m.material.opacity = .97;
+        } else if (k.stand === "boven") {
+          const g = Math.min(1, (nu - k.t1) / .6); k.m.position.copy(FEED).add(V(0, RIJ * g, -.02)); k.m.scale.setScalar(1 - .3 * g); k.m.material.opacity = .95 - g * .55;
+          if (g >= 1) k.stand = "wacht";
+        } else if (k.stand === "valt") {
+          const g = (nu - k.t1) / 2.2; k.m.position.y -= dt * (1 + g * 4); k.m.rotation.z += dt * .8; k.m.material.opacity = Math.max(0, .7 - g);
+          if (g >= 1) { k.stand = "weg"; k.m.visible = false; }
+        }
+        kijkNaar(k.m);
+      }
+      // de likes: in een boog over je hoofd, het scherm in
+      for (const v of vonken) {
+        if (!v.aan) continue;
+        const g = (nu - v.t0) / v.duur;
+        if (g < 0) { v.b.material.opacity = 0; continue; }
+        if (g >= 1) { v.aan = false; v.b.visible = false; continue; }
+        const a = 1 - g; v.b.position.copy(v.van).multiplyScalar(a * a).addScaledVector(v.mid, 2 * a * g).addScaledVector(v.naar, g * g);
+        v.b.material.opacity = Math.sin(g * Math.PI) * .95;
+        if (g > .92 && !v.raak) { v.raak = true; blip(v.naar, .07 * (v.sterk || 1)); }
+      }
+      rec.material.opacity = this.fase === "jij" ? .55 + .45 * Math.sin(nu * 6) : Math.max(0, rec.material.opacity - dt);
+    },
+    // het hoogtepunt: de hele zaal speelt voor het scherm. Alles wat ooit rondging, tegelijk, van alle zetels
+    async storm() {
+      if (this.fase !== "debat") return;
+      this.fase = "storm"; const m = mijn();
+      const rond = this.kaarten.filter(k => k.viraal).map(k => k.id), ids = schud([...rond, ...rond, ...schud(this.v).slice(0, 14)]).slice(0, 22);
+      kern.meet("spel", { wat: "scoren_storm", geknipt: this.geknipt, viraal: this.viraal, inhoud: this.inhoud });
+      ids.forEach((id, i) => setTimeout(() => {
+        if (m !== mijn()) return; const f = kies(X.figuren); f.m.material.opacity = .95; f.m.material.color.set(0xbfd6ff);
+        klinkt(id, f.z.pos.clone().add(V(0, .4, 0)), { soort: "zaal", gain: .7 + i * .025, nat: .5, puls: 1.4 });
+        if (i % 2 === 0) this.likes(3, .5, .7);
+      }, i * (260 - i * 7)));
+      U.uBasis.value = .06;
+      await wacht(5200); if (m !== mijn()) return;
+      // en dan: niets. Alleen het scherm, en een rood lampje
+      stilte(); for (const f of X.figuren) f.m.material.opacity = .12; U.uBasis.value = .015;
+      for (const k of this.kaarten) if (k.stand !== "weg") { k.stand = "valt"; k.t1 = klok(); }
+      this.spelend = null;
+      await wacht(1600); if (m !== mijn()) return;
+      if (!kanSpreken()) await micKort();
+      if (m !== mijn()) return;
+      if (kanSpreken()) return this.jijNu(m);
+      return this.slot(m);
+    },
+    // jouw beurt: één zin. Hoe feller (of hoe harder), hoe verder hij komt
+    async jijNu(m) {
+      this.fase = "jij"; klank(FEED, "ding", .35); puls(FEED, 1.2);
+      let spraak = 0, stil = 0, piek = 0;
+      const aan = await begSpreken({}); if (!aan) return this.slot(m);
+      const t0 = klok();
+      while (m === mijn() && klok() - t0 < 9) {
+        const n = micNiveau(); piek = Math.max(piek, n);
+        if (n > .28) { spraak += .05; stil = 0; } else if (spraak > .3) stil += .05;
+        if (spraak > .3 && stil > 1.1) break;
+        await wacht(50);
+      }
+      const r = await eindSpreken().catch(() => null); if (m !== mijn()) return;
+      this.fase = "uitslag";
+      const buf = r?.eigen && bijgesneden(r.eigen), tekst = normT(r?.tekst || "");
+      if (!buf) return this.slot(m);
+      const fel = SNIJ.test(tekst) || piek > .75 || (tekst && tekst.split(" ").length <= 5 && piek > .5);
+      kern.meet("spel", { wat: "scoren_jij", fel, woorden: tekst ? tekst.split(" ").length : 0 });
+      const mk = vlak(SCHERM_B, SCHERM_H, 512); mk.renderOrder = 6; mk.material.opacity = .97; mk.position.copy(FEED); scene.add(mk); kijkNaar(mk);
+      kaartBeeld(mk, buf, fel, fel ? 1 : 0); this.kaarten.push({ m: mk, stand: "speelt", viraal: fel });
+      speel(buf, FEED, { soort: "feed", gain: 1.3, hoog: 420, filter: 3600, nat: .2, ref: 2.5 });
+      if (fel) {
+        await wacht(buf.duration * 1000 * .6); if (m !== mijn()) return;
+        this.likes(40, 3, 1.2);
+        // de echokamer: je eigen zin, van elke zetel, steeds meer, steeds dichterbij
+        const zetels = schud(X.figuren).slice(0, 26);
+        zetels.forEach((f, i) => setTimeout(() => {
+          if (m !== mijn()) return; f.m.material.opacity = .95; f.m.material.color.set(0xffd0dc);
+          speel(buf, f.z.pos.clone().add(V(0, .3, 0)), { soort: "na", gain: .45 + i * .02, nat: .55, ref: 1.6, snelheid: .96 + Math.random() * .08 }); puls(f.z.pos, 1.1);
+        }, 400 + i * Math.max(90, 420 - i * 22)));
+        await wacht(400 + 26 * 200 + buf.duration * 1000); if (m !== mijn()) return;
+      } else {
+        // inhoud, of te zacht: één tikje, en hij valt
+        await wacht(buf.duration * 1000 + 900); if (m !== mijn()) return;
+        blip(FEED, .07); await wacht(1400); if (m !== mijn()) return;
+        const k = this.kaarten[this.kaarten.length - 1]; k.stand = "valt"; k.t1 = klok();
+        await wacht(1800); if (m !== mijn()) return;
+        // en de zaal gaat gewoon door
+        const ids = schud(this.v).slice(0, 6);
+        ids.forEach((id, i) => setTimeout(() => { if (m === mijn()) { const f = kies(X.figuren); klinkt(id, f.z.pos.clone().add(V(0, .4, 0)), { soort: "zaal", gain: .8, nat: .5 }); } }, i * 300));
+        await wacht(3200); if (m !== mijn()) return;
+      }
+      return this.slot(m);
+    },
+    async slot(m) {
+      this.fase = "slot"; stilte(); kern.sfeer(null);
+      for (const k of this.kaarten) k.m.visible = false;
+      for (const f of X.figuren) f.m.material.opacity = 0;
+      await wacht(1300); if (m !== mijn()) return;
+      blip(FEED, .12);                 // in de stilte: nog één melding
+      await wacht(1700); if (m !== mijn()) return;
+      await X.VT?.()?.gedachte("d_scoren", () => m === mijn());
+      if (m !== mijn()) return;
+      kern.meet("spel", { wat: "scoren_einde", geknipt: this.geknipt, viraal: this.viraal, inhoud: this.inhoud, fans: this.fans });
+      this.opruimen(); X.verbergZaal(); schermG.visible = false; tribune.g.visible = false; U.uBasis.value = 0;
+      await wacht(1500); if (m !== mijn()) return;
+      this.fase = "uit"; X.einde(this);
+    },
+    opruimen() {
+      for (const k of this.kaarten || []) { scene.remove(k.m); k.m.material.map?.dispose(); k.m.material.dispose(); k.m.geometry.dispose(); }
+      this.kaarten = []; this.rij = []; this.spelend = null; this.sprekers = [];
+      for (const v of vonken) { v.aan = false; v.b.visible = false; }
+      if (this.kleur) X.zaalKleuren().forEach((c, i) => c.copy(this.kleur[i]));
+    },
+    stop() {
+      const jij = this.fase === "jij"; this.fase = null; oor.stop(); if (jij) eindSpreken().catch(() => {});
+      this.opruimen(); schermG.visible = false; tribune.g.visible = false; for (const t of tribune.mensen) t.m.material.opacity = 0;
+    },
+  };
+  function bijgesneden(buf) {        // je opname zonder de stilte ervoor en erna
+    const d = buf.getChannelData(0), sr = buf.sampleRate, drempel = .02;
+    let a = 0, b = d.length - 1;
+    while (a < d.length && Math.abs(d[a]) < drempel) a++;
+    while (b > a && Math.abs(d[b]) < drempel) b--;
+    a = Math.max(0, a - sr * .08); b = Math.min(d.length, b + sr * .25);
+    if (b - a < sr * .3) return null;
+    const uit = kern.ac.createBuffer(1, b - a, sr); uit.copyToChannel(d.subarray(a, b), 0); return uit;
+  }
+
+  return { ontwijk: O, aanzet: A, zomer: Z, klok: KL, scoren: SC, gehaald, NODIG, meet, vergelijk };
 }

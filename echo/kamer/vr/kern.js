@@ -204,11 +204,13 @@ export function speel(buf, pos, o = {}) {
   if (o.snelheid) b.playbackRate.value = o.snelheid;
   const g = ac.createGain(); g.gain.value = o.gain ?? 1;
   const lp = ac.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = o.filter ?? 18000;
+  let kop = b;                // o.hoog: ook de lage tonen eraf (een telefoonspeakertje)
+  if (o.hoog) { const hp = ac.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = o.hoog; hp.Q.value = .9; b.connect(hp); kop = hp; }
   const p = ac.createPanner();
   p.panningModel = "HRTF"; p.distanceModel = "inverse"; p.refDistance = o.ref ?? 1.6; p.rolloffFactor = o.rolloff ?? 1; p.maxDistance = 80;
   zetPanner(p, pos);
   const verteller = o.soort === "verteller";
-  b.connect(lp).connect(g).connect(p).connect(verteller ? uit : wereld);
+  kop.connect(lp).connect(g).connect(p).connect(verteller ? uit : wereld);
   camera.getWorldPosition(_p);
   const nat = ac.createGain(); nat.gain.value = (o.nat ?? .3) * (1 + pos.distanceTo(_p) / 7);
   g.connect(nat).connect(verteller ? galmIn : wereldGalm);

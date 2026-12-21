@@ -1616,7 +1616,7 @@ const SP = maakSpelen(DEEL);
 // ═════════════════════════════════════════════════════════════════════
 //  het polsmenu, de hints, en de verbinding met de motor
 // ═════════════════════════════════════════════════════════════════════
-const MODI = { katheder: K, archief: A, gehoor: G, ontwijk: SP.ontwijk, aanzet: SP.aanzet, zomer: SP.zomer, klok: SP.klok };
+const MODI = { katheder: K, archief: A, gehoor: G, ontwijk: SP.ontwijk, aanzet: SP.aanzet, zomer: SP.zomer, klok: SP.klok, scoren: SP.scoren };
 // speeltuin: AANSCHUIVEN (de talkshowtafel) staat in een eigen bestand; weg = de tegel verdwijnt, de rest werkt door
 import("/kamer/vr/aanschuif.js").then(x => { MODI.talkshow = x.maakAanschuiven(DEEL); window.ek && (window.ek.T = MODI.talkshow); })
   .catch(() => document.querySelector('[data-modus="talkshow"]')?.remove());
@@ -1626,12 +1626,12 @@ let VT = null, CAR = null;
 import("/kamer/vr/carriere.js").then(x => { CAR = x.maakCarriere(DEEL); window.ek && (window.ek.CAR = CAR); document.body.classList.add("carr"); toonStart(); })
   .catch(() => document.body.classList.add("vrij"));
 import("/kamer/vr/verteller.js").then(x => { VT = x.maakVerteller(DEEL); VT.lobby(); window.ek && (window.ek.VT = VT); }).catch(() => {});
-const NAMEN = { gehoor: "LUISTEREN", katheder: "SPREKEN", archief: "HERBELEVEN", ontwijk: "ONTWIJKEN", aanzet: "AANZETTEN", zomer: "NA DE ZOMER", klok: "UITSTELLEN", talkshow: "AANSCHUIVEN" };
+const NAMEN = { gehoor: "LUISTEREN", katheder: "SPREKEN", archief: "HERBELEVEN", ontwijk: "ONTWIJKEN", aanzet: "AANZETTEN", zomer: "NA DE ZOMER", klok: "UITSTELLEN", scoren: "SCOREN", talkshow: "AANSCHUIVEN" };
 function bouwMenu() {
   if (!modus) return;
   if (CAR?.aan) return menu.zet([{ tekst: "ECHOKAMER", grootte: 26, gewicht: 200, spatie: 18, na: 0 }], rij(CAR.menuRij(), 200, 96));
   const m = MODI[modus], k = [];
-  const rijen = kern.LAB ? [["gehoor", "katheder", "ontwijk", "archief"], ["aanzet", "klok", "talkshow"]] : [["gehoor", "katheder"], ["ontwijk", "archief"]];
+  const rijen = kern.LAB ? [["gehoor", "katheder", "ontwijk", "archief"], ["aanzet", "scoren", "klok", "talkshow"]] : [["gehoor", "katheder"], ["ontwijk", "archief"]];
   rijen.forEach((r, i) => k.push(...rij(r.filter(x => MODI[x]).map(x => ({ tekst: NAMEN[x], gekozen: modus === x, actie: () => start(x) })), 118 + i * 84, 74)));
   if (m.menuRij) k.push(...rij(m.menuRij(), 300, 76));
   const r2 = m.menuRij2?.(); if (r2) k.push(...rij(r2, 386, 76));
@@ -1666,6 +1666,7 @@ const HINTS = {
   zomer: { left: [["knijp", "houd je vast"], ["mond", "roep om hulp"]], right: [["knijp", "houd je vast"], ["omhoog", "trek je op"]] },
   talkshow: { left: [["mond", "antwoord, of zwijg"]], right: [["B", "menu"]] },
   klok: { left: [["mond", "stel het uit"]], right: [["trigger", "zonder microfoon"], ["B", "menu"]] },
+  scoren: { left: [["X", "knip wie er praat"]], right: [["trigger", "wijs en knip"], ["B", "menu"]] },
 };
 
 // ═════════════════════════════════════════════════════════════════════
@@ -1683,7 +1684,7 @@ async function start(m, opt = {}) {
   startOpt = opt;
   meetEinde(modus === m ? "opnieuw" : "wissel");
   meetModus.m = m; meetModus.t = performance.now(); kern.meetStand.modus = m; kern.meetStand.meters = 0;
-  const SFEER = { katheder: ["zaal", .16], archief: ["dwalen", .12], gehoor: ["zaal", .09], ontwijk: ["spanning", .09], aanzet: ["zaal", .14], zomer: [null], klok: ["spanning", .06], talkshow: ["zaal", .1] };
+  const SFEER = { katheder: ["zaal", .16], archief: ["dwalen", .12], gehoor: ["zaal", .09], ontwijk: ["spanning", .09], aanzet: ["zaal", .14], zomer: [null], klok: ["spanning", .06], scoren: ["zaal", .06], talkshow: ["zaal", .1] };
   queueMicrotask(() => kern.sfeer(...(SFEER[m] || [null])));
   kern.meet("modus_start", { modus: m });
   audio();
@@ -1709,7 +1710,7 @@ async function start(m, opt = {}) {
   }
   await MODI[m].begin(opt);
 }
-const MET_MIC = new Set(["katheder", "speechen", "ontwijk", "aanzet", "zomer", "talkshow"]);
+const MET_MIC = new Set(["katheder", "speechen", "ontwijk", "aanzet", "zomer", "scoren", "talkshow"]);
 // vrij spel: wat op zichzelf staat heeft een eigen tegel; die wijst naar een ruimte met opties
 const TEGELS = {
   gehoor: () => ["gehoor", { direct: "zoek" }],
@@ -1834,7 +1835,7 @@ async function beeld(m) {
     toonInZaal(r); zweef.material.opacity = .95; kijkNaar(zweef); puls(r.plek.pos, 2.4);
   }
   if (m === "archief") { A.ordening("zinnen"); await wacht(5000); kern.rig.position.add(V(0, 3.2, 6)); kern.kijkOmlaag(-.32); }
-  if (["ontwijk", "aanzet", "zomer", "klok", "talkshow"].includes(m)) kern.actiefSpel.aan = true;     // de spelen leven van hun klok
+  if (["ontwijk", "aanzet", "zomer", "klok", "scoren", "talkshow"].includes(m)) kern.actiefSpel.aan = true;     // de spelen leven van hun klok
   if (m === "ontwijk") {         // drie vragen in de lucht, op weg naar jou
     const O = SP.ontwijk; for (let i = 0; i < 60 && O.fase !== "vragen"; i++) await wacht(250); U.uBasis.value = .1; kern.kijkOmlaag(.05);
     O.t0 = kern.klok() - 40; O.volgende = 1e9; O.zet0 = 1e9; await wacht(3500);

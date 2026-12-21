@@ -1,228 +1,243 @@
 {
- "_uitleg": "De rode draad. Carrière (vr/carriere.js): de c_-zinnen voor elke scène, de e_-zinnen in de epiloog. Vrij spel: alleen voor_* één keer. Publiek zonder carrière: de reis over de vier tegels. de reis is één politieke loopbaan in vier hoofdstukken, verbonden door twee stemmen met elk een eigen plek. BELLER = je voorlichter (dezelfde als in Aanschuiven), altijd door de telefoon, links in je oor: hij geeft uitleg en duwt je naar het volgende hoofdstuk. BINNEN = je binnenstem, midden in je hoofd, droog en zacht: alleen op scharniermomenten, nooit uitleg. De ruimte zelf blijft van de Kamer. Elke zin klinkt één keer per apparaat. 'wanneer' zegt wat hem afvuurt (zie vr/verteller.js). Teksten inspreken: python -m echo.kamer.verteller stem [--opnieuw]",
- "proloog_1": {
-  "stem": "beller",
-  "wanneer": "eerste keer ooit, vóór het eerste hoofdstuk",
-  "tekst": "Gefeliciteerd. Je bent gekozen. Honderdvijftig zetels, en één daarvan is nu van jou."
- },
- "proloog_2": {
-  "stem": "beller",
-  "wanneer": "direct na proloog_1",
-  "tekst": "Ik ben je voorlichter. Ik bel je af en toe. Neem gewoon op."
- },
- "voor_gehoor": {
-  "stem": "beller",
-  "wanneer": "begin Luisteren",
-  "tekst": "Eerste dag. Iedereen praat tegelijk, en niemand luistert. Zoek één stem in de zaal. Kijk ernaar, dan hoor je haar beter. En wijs aan wie het zegt."
- },
- "voor_katheder": {
-  "stem": "beller",
-  "wanneer": "begin Spreken",
-  "tekst": "Je eerste keer achter het spreekgestoelte. Zeg wat er op je blad staat, en de zaal zegt het je na. Hier is alles al eens gezegd. Je maidenspeech zit in het menu, onder speech."
- },
- "voor_ontwijk": {
-  "stem": "beller",
-  "wanneer": "begin Ontwijken",
-  "tekst": "Je bent nu bewindspersoon. Dat betekent: vragen. Ze komen recht op je af. Je hoeft ze niet te beantwoorden, alleen te overleven. Zeg wat op je lessenaar staat. Elke kleur zijn eigen zin."
- },
- "voor_archief": {
-  "stem": "beller",
-  "wanneer": "begin Herbeleven",
-  "tekst": "Dit is de laatste keer dat ik bel. Wat je in die zaal zei, gaat nooit meer weg. Het staat in het archief, en het zit in de taal die we delen. Loop er maar doorheen. Het hoeft niet logisch te zijn."
- },
- "voor_aanzet": {
-  "stem": "beller",
-  "wanneer": "begin Aanzetten (lab)",
-  "tekst": "Een zin hoeft hier nooit af. Jij zegt het begin, de zaal maakt het af. Probeer het maar."
- },
- "voor_zomer": {
-  "stem": "beller",
-  "wanneer": "begin Uitstellen (lab)",
-  "tekst": "Je hangt. Roep om hulp. De minister komt erop terug. Na de zomer."
- },
- "voor_klok": {
-  "stem": "beller",
-  "wanneer": "begin Uitstellen, de klok (lab)",
-  "tekst": "Je bent minister. Het is bijna zomerreces. Ze willen beloftes. Geef ze niets. Zeg: na de zomer."
- },
- "na_gehoor": {
-  "stem": "beller",
-  "wanneer": "Luisteren: na de derde gevonden stem",
-  "tekst": "Je hebt een goed oor. Dat gaan ze hier niet waarderen. Tijd om zelf iets te zeggen. Ga naar het spreekgestoelte."
- },
- "na_katheder_roep": {
-  "stem": "beller",
-  "wanneer": "Spreken: na vijf keer nagezegd worden",
-  "tekst": "Je klinkt al als een Kamerlid. Dat is geen compliment. Probeer je maidenspeech eens. In het menu, onder speech."
- },
- "na_katheder_speech": {
-  "stem": "beller",
-  "wanneer": "Spreken: na de maidenspeech",
-  "tekst": "Gefeliciteerd. Een maidenspeech mag niemand onderbreken. Daarna mag iedereen het. Morgen krijg je vragen. Leer ze te ontwijken."
- },
- "na_ontwijk": {
-  "stem": "beller",
-  "wanneer": "Ontwijken: aan het eind",
-  "tekst": "Niemand weet nog wat de vraag was. Dat is het werk. Ga maar kijken wat er van al die woorden overblijft."
- },
- "gehoor_mis": {
-  "stem": "binnen",
-  "wanneer": "Luisteren: eerste keer mis",
-  "tekst": "Ze klinken allemaal hetzelfde."
- },
- "gehoor_gevonden_1": {
-  "stem": "binnen",
-  "wanneer": "Luisteren: eerste stem gevonden",
-  "tekst": "Daar. En nu zeggen ze het allemaal."
- },
- "gehoor_gevonden_2": {
-  "stem": "binnen",
-  "wanneer": "Luisteren: tweede stem gevonden",
-  "tekst": "Hoe vaker ik het hoor, hoe minder het betekent."
- },
- "katheder_herkend": {
-  "stem": "binnen",
-  "wanneer": "Spreken: de eerste keer dat de zaal je nazegt",
-  "tekst": "Ze zeggen het me na. Of zeg ik het hun na?"
- },
- "katheder_speech_mis": {
-  "stem": "binnen",
-  "wanneer": "Spreken: eerste keer niet wat er staat",
-  "tekst": "Dat stond er niet."
- },
- "katheder_speech_klaar": {
-  "stem": "binnen",
-  "wanneer": "Spreken: na het geroffel",
-  "tekst": "Ze klapten. Ik weet niet meer wat ik zei."
- },
- "ontwijk_geraakt": {
-  "stem": "binnen",
-  "wanneer": "Ontwijken: eerste keer geraakt",
-  "tekst": "Die kwam aan."
- },
- "ontwijk_ontweken_1": {
-  "stem": "binnen",
-  "wanneer": "Ontwijken: eerste keer ontweken",
-  "tekst": "Dat ging makkelijk. Te makkelijk."
- },
- "ontwijk_ontweken_6": {
-  "stem": "binnen",
-  "wanneer": "Ontwijken: zesde keer ontweken",
-  "tekst": "Ik hoor mezelf niet meer. Alleen de zinnen."
- },
- "ontwijk_kleur": {
-  "stem": "binnen",
-  "wanneer": "Ontwijken: eerste keer de verkeerde kleur",
-  "tekst": "Verkeerde kleur. Iedereen zag het."
- },
- "archief_1": {
-  "stem": "binnen",
-  "wanneer": "Herbeleven: na ruim een minuut",
-  "tekst": "Heb ik dat gezegd? Of iemand anders?"
- },
- "archief_2": {
-  "stem": "binnen",
-  "wanneer": "Herbeleven: na ruim twee minuten",
-  "tekst": "Alles komt terug. Alleen niet in de volgorde waarin het gebeurde."
- },
- "archief_3": {
-  "stem": "binnen",
-  "wanneer": "Herbeleven: na ruim drie minuten",
-  "tekst": "Ik ben gestopt met praten. De zaal niet."
- },
- "c_herkennen": {
-  "stem": "beller",
-  "wanneer": "Carrière, na Luisteren",
-  "tekst": "Goed gedaan. Nu het moeilijke deel: wie zegt wat. Zinnen komen recht op je af. Kwam het van links, of van rechts? Sla ze naar de goede kant."
- },
- "c_oefenen": {
-  "stem": "beller",
-  "wanneer": "Carrière, vóór Oefenen",
-  "tekst": "Morgen is je maidenspeech. Eerst de taal. Hier zeg je geen ja. Hier zeg je: dank u wel, voorzitter. Er liggen steeds vier dingen op je blad. Zeg ze hardop, zo snel als je wilt."
- },
- "c_speech": {
-  "stem": "beller",
-  "wanneer": "Carrière, vóór de maidenspeech",
-  "tekst": "Het is zover. Je maidenspeech. Niemand mag je onderbreken, dat is de regel. Lees gewoon voor wat er staat. Rustig."
- },
- "c_vragen": {
-  "stem": "beller",
-  "wanneer": "Carrière, vóór Vragen (jij als Kamerlid, de minister ontwijkt)",
-  "tekst": "Je zit in de oppositie. Dat betekent: vragen stellen. Daar staat de minister. Lees de vraag op je kaartje hardop voor, dan vliegt hij op hem af. Hij gaat ontwijken. Vraag toch."
- },
- "c_benoemd": {
-  "stem": "beller",
-  "wanneer": "Carrière, vóór Aanschuiven: je bent minister",
-  "tekst": "Ga even zitten. Je bent minister. Ja, echt. Vanavond zit je aan tafel bij een talkshow. Ik zie je zo in de visagie."
- },
- "c_kamervragen": {
-  "stem": "beller",
-  "wanneer": "Carrière, na de talkshow, vóór de Kamervragen",
-  "tekst": "Nog één ding. Morgen is het vragenuur, en nu sta jij daar. Ze gaan je alles vragen. Je weet hoe het moet. Je hebt het ze zelf zien doen."
- },
- "c_uitstellen": {
-  "stem": "beller",
-  "wanneer": "Carrière, na Aanschuiven, vóór Uitstellen (de klok)",
-  "tekst": "Dat was niet je beste avond. Dat geeft niet. Nog even, dan is het zomerreces. Beloof niets meer. Alles wat ze vragen: na de zomer."
- },
- "c_apb": {
-  "stem": "beller",
-  "wanneer": "Carrière, na de klok, vóór de Algemene Politieke Beschouwingen (Ontwijken met val)",
-  "tekst": "Je hebt de zomer gehaald. Al dat uitstellen: technisch heel netjes. Maar niemand vond het mooi. Na Prinsjesdag komen de Algemene Politieke Beschouwingen. En de Kamer is het uitstellen zat."
- },
- "c_val": {
-  "stem": "beller",
-  "wanneer": "Carrière, na de val, vóór c_einde",
-  "tekst": "Het kabinet is gevallen."
- },
- "c_einde": {
-  "stem": "beller",
-  "wanneer": "Carrière, na de val, vóór de epiloog",
-  "tekst": "Ik bel je voor de laatste keer. Je bent het niet meer. Minister, bedoel ik. Het was een eer. Echt."
- },
- "c_geen_mic": {
-  "stem": "beller",
-  "wanneer": "Carrière: een scène die je stem nodig heeft, zonder microfoon",
-  "tekst": "Je microfoon staat uit. Dan kan de zaal je niet horen. Dit stuk slaan we over."
- },
- "d_benoemd": {
-  "stem": "binnen",
-  "wanneer": "Carrière, na het telefoontje: je bent minister",
-  "tekst": "Minister. Ik."
- },
- "e_1": {
-  "stem": "binnen",
-  "wanneer": "Epiloog: de vlag",
-  "tekst": "Soms zeiden we vluchtelingen. Soms zeiden we gelukszoekers."
- },
- "e_2": {
-  "stem": "binnen",
-  "wanneer": "Epiloog: waarom",
-  "tekst": "Soms stelden we vragen."
- },
- "e_3": {
-  "stem": "binnen",
-  "wanneer": "Epiloog: kwaad",
-  "tekst": "Soms waren we boos."
- },
- "e_4": {
-  "stem": "binnen",
-  "wanneer": "Epiloog: grappig",
-  "tekst": "Soms moesten we lachen."
- },
- "e_5": {
-  "stem": "binnen",
-  "wanneer": "Epiloog: dank",
-  "tekst": "En soms zeiden we: dank u wel."
- },
- "e_6": {
-  "stem": "binnen",
-  "wanneer": "Epiloog: slot",
-  "tekst": "Alles wat we zeiden is er nog. Alleen wij niet."
- },
- "d_zomer": {
-  "stem": "binnen",
-  "wanneer": "De klok: na de hamer, in het reces",
-  "tekst": "Zomer. Niemand vraagt iets."
- }
+  "_uitleg": "De rode draad. Carrière (vr/carriere.js): de c_-zinnen voor elke scène, de e_-zinnen in de epiloog. Vrij spel: alleen voor_* één keer. Publiek zonder carrière: de reis over de vier tegels. de reis is één politieke loopbaan in vier hoofdstukken, verbonden door twee stemmen met elk een eigen plek. BELLER = je voorlichter (dezelfde als in Aanschuiven), altijd door de telefoon, links in je oor: hij geeft uitleg en duwt je naar het volgende hoofdstuk. BINNEN = je binnenstem, midden in je hoofd, droog en zacht: alleen op scharniermomenten, nooit uitleg. De ruimte zelf blijft van de Kamer. Elke zin klinkt één keer per apparaat. 'wanneer' zegt wat hem afvuurt (zie vr/verteller.js). Teksten inspreken: python -m echo.kamer.verteller stem [--opnieuw]",
+  "proloog_1": {
+    "stem": "beller",
+    "wanneer": "eerste keer ooit, vóór het eerste hoofdstuk",
+    "tekst": "Gefeliciteerd. Je bent gekozen. Honderdvijftig zetels, en één daarvan is nu van jou."
+  },
+  "proloog_2": {
+    "stem": "beller",
+    "wanneer": "direct na proloog_1",
+    "tekst": "Ik ben je voorlichter. Ik bel je af en toe. Neem gewoon op."
+  },
+  "voor_gehoor": {
+    "stem": "beller",
+    "wanneer": "begin Luisteren",
+    "tekst": "Eerste dag. Iedereen praat tegelijk, en niemand luistert. Zoek één stem in de zaal. Kijk ernaar, dan hoor je haar beter. En wijs aan wie het zegt."
+  },
+  "voor_katheder": {
+    "stem": "beller",
+    "wanneer": "begin Spreken",
+    "tekst": "Je eerste keer achter het spreekgestoelte. Zeg wat er op je blad staat, en de zaal zegt het je na. Hier is alles al eens gezegd. Je maidenspeech zit in het menu, onder speech."
+  },
+  "voor_ontwijk": {
+    "stem": "beller",
+    "wanneer": "begin Ontwijken",
+    "tekst": "Je bent nu bewindspersoon. Dat betekent: vragen. Ze komen recht op je af. Je hoeft ze niet te beantwoorden, alleen te overleven. Zeg wat op je lessenaar staat. Elke kleur zijn eigen zin."
+  },
+  "voor_archief": {
+    "stem": "beller",
+    "wanneer": "begin Herbeleven",
+    "tekst": "Dit is de laatste keer dat ik bel. Wat je in die zaal zei, gaat nooit meer weg. Het staat in het archief, en het zit in de taal die we delen. Loop er maar doorheen. Het hoeft niet logisch te zijn."
+  },
+  "voor_aanzet": {
+    "stem": "beller",
+    "wanneer": "begin Aanzetten (lab)",
+    "tekst": "Een zin hoeft hier nooit af. Jij zegt het begin, de zaal maakt het af. Probeer het maar."
+  },
+  "voor_zomer": {
+    "stem": "beller",
+    "wanneer": "begin Uitstellen (lab)",
+    "tekst": "Je hangt. Roep om hulp. De minister komt erop terug. Na de zomer."
+  },
+  "voor_klok": {
+    "stem": "beller",
+    "wanneer": "begin Uitstellen, de klok (lab)",
+    "tekst": "Je bent minister. Het is bijna zomerreces. Ze willen beloftes. Geef ze niets. Zeg: na de zomer."
+  },
+  "voor_scoren": {
+    "stem": "beller",
+    "wanneer": "begin Scoren (vrij spel)",
+    "tekst": "Niemand kijkt naar debatten. Ze kijken filmpjes. Hoor je een zin die scoort? Wijs, en knip hem. Hoe feller, hoe beter. Straks ben jij aan de beurt."
+  },
+  "na_gehoor": {
+    "stem": "beller",
+    "wanneer": "Luisteren: na de derde gevonden stem",
+    "tekst": "Je hebt een goed oor. Dat gaan ze hier niet waarderen. Tijd om zelf iets te zeggen. Ga naar het spreekgestoelte."
+  },
+  "na_katheder_roep": {
+    "stem": "beller",
+    "wanneer": "Spreken: na vijf keer nagezegd worden",
+    "tekst": "Je klinkt al als een Kamerlid. Dat is geen compliment. Probeer je maidenspeech eens. In het menu, onder speech."
+  },
+  "na_katheder_speech": {
+    "stem": "beller",
+    "wanneer": "Spreken: na de maidenspeech",
+    "tekst": "Gefeliciteerd. Een maidenspeech mag niemand onderbreken. Daarna mag iedereen het. Morgen krijg je vragen. Leer ze te ontwijken."
+  },
+  "na_ontwijk": {
+    "stem": "beller",
+    "wanneer": "Ontwijken: aan het eind",
+    "tekst": "Niemand weet nog wat de vraag was. Dat is het werk. Ga maar kijken wat er van al die woorden overblijft."
+  },
+  "gehoor_mis": {
+    "stem": "binnen",
+    "wanneer": "Luisteren: eerste keer mis",
+    "tekst": "Ze klinken allemaal hetzelfde."
+  },
+  "gehoor_gevonden_1": {
+    "stem": "binnen",
+    "wanneer": "Luisteren: eerste stem gevonden",
+    "tekst": "Daar. En nu zeggen ze het allemaal."
+  },
+  "gehoor_gevonden_2": {
+    "stem": "binnen",
+    "wanneer": "Luisteren: tweede stem gevonden",
+    "tekst": "Hoe vaker ik het hoor, hoe minder het betekent."
+  },
+  "katheder_herkend": {
+    "stem": "binnen",
+    "wanneer": "Spreken: de eerste keer dat de zaal je nazegt",
+    "tekst": "Ze zeggen het me na. Of zeg ik het hun na?"
+  },
+  "katheder_speech_mis": {
+    "stem": "binnen",
+    "wanneer": "Spreken: eerste keer niet wat er staat",
+    "tekst": "Dat stond er niet."
+  },
+  "katheder_speech_klaar": {
+    "stem": "binnen",
+    "wanneer": "Spreken: na het geroffel",
+    "tekst": "Ze klapten. Ik weet niet meer wat ik zei."
+  },
+  "ontwijk_geraakt": {
+    "stem": "binnen",
+    "wanneer": "Ontwijken: eerste keer geraakt",
+    "tekst": "Die kwam aan."
+  },
+  "ontwijk_ontweken_1": {
+    "stem": "binnen",
+    "wanneer": "Ontwijken: eerste keer ontweken",
+    "tekst": "Dat ging makkelijk. Te makkelijk."
+  },
+  "ontwijk_ontweken_6": {
+    "stem": "binnen",
+    "wanneer": "Ontwijken: zesde keer ontweken",
+    "tekst": "Ik hoor mezelf niet meer. Alleen de zinnen."
+  },
+  "ontwijk_kleur": {
+    "stem": "binnen",
+    "wanneer": "Ontwijken: eerste keer de verkeerde kleur",
+    "tekst": "Verkeerde kleur. Iedereen zag het."
+  },
+  "archief_1": {
+    "stem": "binnen",
+    "wanneer": "Herbeleven: na ruim een minuut",
+    "tekst": "Heb ik dat gezegd? Of iemand anders?"
+  },
+  "archief_2": {
+    "stem": "binnen",
+    "wanneer": "Herbeleven: na ruim twee minuten",
+    "tekst": "Alles komt terug. Alleen niet in de volgorde waarin het gebeurde."
+  },
+  "archief_3": {
+    "stem": "binnen",
+    "wanneer": "Herbeleven: na ruim drie minuten",
+    "tekst": "Ik ben gestopt met praten. De zaal niet."
+  },
+  "c_herkennen": {
+    "stem": "beller",
+    "wanneer": "Carrière, na Luisteren",
+    "tekst": "Goed gedaan. Nu het moeilijke deel: wie zegt wat. Zinnen komen recht op je af. Kwam het van links, of van rechts? Sla ze naar de goede kant."
+  },
+  "c_oefenen": {
+    "stem": "beller",
+    "wanneer": "Carrière, vóór Oefenen",
+    "tekst": "Morgen is je maidenspeech. Eerst de taal. Hier zeg je geen ja. Hier zeg je: dank u wel, voorzitter. Er liggen steeds vier dingen op je blad. Zeg ze hardop, zo snel als je wilt."
+  },
+  "c_speech": {
+    "stem": "beller",
+    "wanneer": "Carrière, vóór de maidenspeech",
+    "tekst": "Het is zover. Je maidenspeech. Niemand mag je onderbreken, dat is de regel. Lees gewoon voor wat er staat. Rustig."
+  },
+  "c_vragen": {
+    "stem": "beller",
+    "wanneer": "Carrière, vóór Vragen (jij als Kamerlid, de minister ontwijkt)",
+    "tekst": "Je zit in de oppositie. Dat betekent: vragen stellen. Daar staat de minister. Lees de vraag op je kaartje hardop voor, dan vliegt hij op hem af. Hij gaat ontwijken. Vraag toch."
+  },
+  "c_scoren": {
+    "stem": "beller",
+    "wanneer": "Carrière, na Vragen, vóór Scoren (het medialandschap)",
+    "tekst": "Mooie vragen. Alleen: niemand heeft ze gezien. Thuis kijkt niemand naar debatten. Ze kijken filmpjes. Dus vandaag knippen we. Hoor je een zin die scoort? Wijs, en knip hem. Hoe feller, hoe beter. Straks ben jij aan de beurt. Eén zin. Hij hoeft nergens over te gaan."
+  },
+  "c_benoemd": {
+    "stem": "beller",
+    "wanneer": "Carrière, vóór Aanschuiven: je bent minister",
+    "tekst": "Heb je het gezien? Twee miljoen views. Waar het over ging, weet niemand meer. Maar de partij belde net. Ga even zitten. Je wordt minister. Ja, echt. Vanavond zit je aan tafel bij een talkshow. Ik zie je zo in de visagie."
+  },
+  "c_kamervragen": {
+    "stem": "beller",
+    "wanneer": "Carrière, na de talkshow, vóór de Kamervragen",
+    "tekst": "Nog één ding. Morgen is het vragenuur, en nu sta jij daar. Ze gaan je alles vragen. Je weet hoe het moet. Je hebt het ze zelf zien doen."
+  },
+  "c_uitstellen": {
+    "stem": "beller",
+    "wanneer": "Carrière, na Aanschuiven, vóór Uitstellen (de klok)",
+    "tekst": "Dat was niet je beste avond. Dat geeft niet. Nog even, dan is het zomerreces. Beloof niets meer. Alles wat ze vragen: na de zomer."
+  },
+  "c_apb": {
+    "stem": "beller",
+    "wanneer": "Carrière, na de klok, vóór de Algemene Politieke Beschouwingen (Ontwijken met val)",
+    "tekst": "Je hebt de zomer gehaald. Al dat uitstellen: technisch heel netjes. Maar niemand vond het mooi. Na Prinsjesdag komen de Algemene Politieke Beschouwingen. En de Kamer is het uitstellen zat."
+  },
+  "c_val": {
+    "stem": "beller",
+    "wanneer": "Carrière, na de val, vóór c_einde",
+    "tekst": "Het kabinet is gevallen."
+  },
+  "c_einde": {
+    "stem": "beller",
+    "wanneer": "Carrière, na de val, vóór de epiloog",
+    "tekst": "Ik bel je voor de laatste keer. Je bent het niet meer. Minister, bedoel ik. Het was een eer. Echt."
+  },
+  "c_geen_mic": {
+    "stem": "beller",
+    "wanneer": "Carrière: een scène die je stem nodig heeft, zonder microfoon",
+    "tekst": "Je microfoon staat uit. Dan kan de zaal je niet horen. Dit stuk slaan we over."
+  },
+  "d_benoemd": {
+    "stem": "binnen",
+    "wanneer": "Carrière, na het telefoontje: je bent minister",
+    "tekst": "Minister. Ik."
+  },
+  "e_1": {
+    "stem": "binnen",
+    "wanneer": "Epiloog: de vlag",
+    "tekst": "Soms zeiden we vluchtelingen. Soms zeiden we gelukszoekers."
+  },
+  "e_2": {
+    "stem": "binnen",
+    "wanneer": "Epiloog: waarom",
+    "tekst": "Soms stelden we vragen."
+  },
+  "e_3": {
+    "stem": "binnen",
+    "wanneer": "Epiloog: kwaad",
+    "tekst": "Soms waren we boos."
+  },
+  "e_4": {
+    "stem": "binnen",
+    "wanneer": "Epiloog: grappig",
+    "tekst": "Soms moesten we lachen."
+  },
+  "e_5": {
+    "stem": "binnen",
+    "wanneer": "Epiloog: dank",
+    "tekst": "En soms zeiden we: dank u wel."
+  },
+  "e_6": {
+    "stem": "binnen",
+    "wanneer": "Epiloog: slot",
+    "tekst": "Alles wat we zeiden is er nog. Alleen wij niet."
+  },
+  "d_zomer": {
+    "stem": "binnen",
+    "wanneer": "De klok: na de hamer, in het reces",
+    "tekst": "Zomer. Niemand vraagt iets."
+  },
+  "d_scoren": {
+    "stem": "binnen",
+    "wanneer": "Scoren: het slot, na de laatste melding",
+    "tekst": "Iedereen hoort het. Niemand luistert."
+  }
 }
