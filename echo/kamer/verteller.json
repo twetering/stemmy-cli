@@ -48,7 +48,7 @@
   "voor_scoren": {
     "stem": "beller",
     "wanneer": "begin Scoren (vrij spel)",
-    "tekst": "Niemand kijkt naar debatten. Ze kijken filmpjes. Hoor je een zin die scoort? Wijs, en knip hem. Hoe feller, hoe beter. Straks ben jij aan de beurt."
+    "tekst": "Kijk niet naar de Kamer. Kijk naar de tribune, daar zitten de mensen thuis. Je collega's zeggen het voor. Zeg het ze na, recht naar de tribune. Hoe feller, hoe voller. Daarna één zin van jezelf."
   },
   "na_gehoor": {
     "stem": "beller",
@@ -157,8 +157,8 @@
   },
   "c_scoren": {
     "stem": "beller",
-    "wanneer": "Carrière, na Vragen, vóór Scoren (het medialandschap)",
-    "tekst": "Mooie vragen. Alleen: niemand heeft ze gezien. Thuis kijkt niemand naar debatten. Ze kijken filmpjes. Dus vandaag knippen we. Hoor je een zin die scoort? Wijs, en knip hem. Hoe feller, hoe beter. Straks ben jij aan de beurt. Eén zin. Hij hoeft nergens over te gaan."
+    "wanneer": "Carrière, na Vragen, vóór Scoren (spreken naar de publieke tribune)",
+    "tekst": "Mooie vragen. Alleen: niemand heeft ze gezien. Kijk niet naar de Kamer. Kijk naar de tribune, daar zitten de mensen thuis. Je collega's weten hoe het moet. Luister, en zeg het ze na, recht naar de tribune. Hoe feller, hoe voller. En straks één zin van jezelf. Hij hoeft nergens over te gaan."
   },
   "c_benoemd": {
     "stem": "beller",

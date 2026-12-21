@@ -1666,7 +1666,7 @@ const HINTS = {
   zomer: { left: [["knijp", "houd je vast"], ["mond", "roep om hulp"]], right: [["knijp", "houd je vast"], ["omhoog", "trek je op"]] },
   talkshow: { left: [["mond", "antwoord, of zwijg"]], right: [["B", "menu"]] },
   klok: { left: [["mond", "stel het uit"]], right: [["trigger", "zonder microfoon"], ["B", "menu"]] },
-  scoren: { left: [["X", "knip wie er praat"]], right: [["trigger", "wijs en knip"], ["B", "menu"]] },
+  scoren: { left: [["mond", "zeg het na, naar de tribune"]], right: [["trigger", "zonder microfoon"], ["B", "menu"]] },
 };
 
 // ═════════════════════════════════════════════════════════════════════

@@ -373,7 +373,7 @@ def vr_pakket() -> bytes:
         spel = json.loads(SPEL.read_text()) if SPEL.exists() else None
         if spel:          # alleen wat de spelen nodig hebben; deze clips zijn geen sterren in het archief
             houd = ("zin", "tekst", "spreker", "partij", "wie", "titel", "moment", "link", "duur", "groep", "aanzet", "vanaf",
-                    "formule", "niveau", "woord", "maanden", "label", "w0", "w1")
+                    "formule", "niveau", "woord", "maanden", "label", "w0", "w1", "soort")
             spel = dict(items={i: {k: v for k, v in it.items() if k in houd} for i, it in spel["items"].items()},
                         groepen=spel["groepen"], aanzetten=spel["aanzetten"], school=spel["school"])
         _pakket.update(t=t, data=json.dumps(dict(versie=int(t), voorbeelden=voorbeelden, voorzitter=vz,
