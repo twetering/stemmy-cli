@@ -1418,8 +1418,9 @@ export function maakSpelen(X) {
   // Naar Utrecht Data School, 'Spelen met vuur' (2023): wat Kamerleden delen zijn fragmenten van zichzelf en
   // partijgenoten; hoe feller, emotioneler en sensationeler, hoe meer bereik. De Kamer als bühne.
   // Je staat achter het spreekgestoelte, maar omgedraaid: voor je de publieke tribune, de Kamer achter je rug.
-  // Een succesvolle collega zegt het voor (een echte soundbite, van achteren). Jij zegt het na, recht naar de tribune.
-  // Hoe beter nagezegd en hoe feller, hoe verder je zin komt en hoe voller de tribune: die zegt jou na.
+  // Een succesvolle collega zegt het voor (een echte soundbite, van achteren); de zin hangt als autocue van stof
+  // voor de tribune. Jij leest hem voor, recht naar de tribune. Het gaat niet om wát, maar hoe: hoe harder, feller
+  // en meer met uithalen, hoe verder je zin komt en hoe voller de tribune: die zegt jou na.
   // Eén keer is het voorbeeld inhoud (procenten, een amendement): dan loopt de tribune leeg.
   // Tot slot één zin van jezelf. Fel of hard: de hele zaal zegt hem na. Inhoud: stilte.
   const SNIJ = /schand|schaam|bizar|absurd|walg|poppenkast|circus|toneel|theater|klucht|onacceptabel|onzin|ja of nee|stap op|opstappen|aftreden|naar huis|mensen thuis|den haag|elite|leugen|gelogen|lieg|hypocriet|puinhoop|chaos|schande|te gek|belachelijk|ongelooflijk|verraad|corrupt|zat\b|genoeg|nooit|niemand|iedereen/;
@@ -1452,6 +1453,22 @@ export function maakSpelen(X) {
       }
       return this.eigen(m);
     },
+    // de autocue: de zin hangt van goudstof onder de tribune, tussen jou en de mensen thuis (in regels van ±24 tekens)
+    cue(tekst, bij = 1) {
+      this.cueWeg();
+      const woorden = String(tekst).replace(/\s+/g, " ").trim().split(" "), regels = [""];
+      for (const w of woorden) { const r = regels[regels.length - 1]; if (r && (r + " " + w).length > 24) regels.push(w); else regels[regels.length - 1] = r ? r + " " + w : w; }
+      // op ooghoogte, net onder de tribune: je leest en kijkt de mensen thuis tegelijk aan
+      const h = hoofd(), boven = h.clone().lerp(TRIBUNE, .42).setY(h.y + .1), H = .135, stap = H * 1.35;
+      this.cueStof = regels.map((r, i) => stof(r, boven.clone().add(V(0, -i * stap, 0)),
+        { hoogte: H, blijf: true, kap: false, gewicht: 300, spatie: .03, deeltjes: 3500, stofje: .1, kleur: 0xf0d69a }));
+      this.cueBij(bij);
+    },
+    cueBij(b) { for (const c of this.cueStof || []) c.userData.bij(b); },
+    cueWeg() {
+      const cs = this.cueStof; if (!cs) return; this.cueStof = null;
+      for (const c of cs) { c.userData.bij(0); setTimeout(() => { scene.remove(c); c.geometry.dispose(); c.material.dispose(); }, 2000); }
+    },
     // de tribune: n mensen, vanuit het midden naar de randen; ze komen en gaan zacht (zie tik)
     zetFans(n) {
       this.fans = THREE.MathUtils.clamp(Math.round(n), 0, tribune.mensen.length);
@@ -1468,6 +1485,7 @@ export function maakSpelen(X) {
       const inhoud = !groep("viraal").includes(id), p = it(id).partij;
       const achter = X.figuren.filter(f => f.z.pos.z < -2), eigen = achter.filter(f => f.z.partij === p), f = kies(eigen.length ? eigen : achter);
       f.m.material.opacity = .95;
+      this.cue(it(id).zin || it(id).tekst || "", .8);
       const r = await klinkt(id, f.z.pos.clone().add(V(0, .3, 0)), { soort: "zaal", gain: 1.35, ref: 2.4, nat: .3, puls: 1.5 });
       if (!r || m !== mijn()) return;
       await wacht(r.buf.duration * 1000 + 250); if (m !== mijn()) return;
@@ -1475,18 +1493,22 @@ export function maakSpelen(X) {
       // de tribune op het voorbeeld: een soundbite landt (een paar handen), inhoud niet
       if (!inhoud) this.applaus(5, .5); else klank(TRIBUNE, "mis", .15);
       await wacht(450); if (m !== mijn()) return;
-      this.fase = "jij";
-      const h = await this.luister(m, 8); if (m !== mijn()) return;
-      this.fase = "vlucht";
-      let kracht;
+      this.fase = "jij"; this.cueBij(1); klank(hoofd().add(V(0, -.1, .6)), "tik", .35);
+      const h = await this.luister(m, 9); if (m !== mijn()) return;
+      this.fase = "vlucht"; this.cueWeg();
+      // de voordracht telt, niet de inhoud: wel de zin (ongeveer) voorlezen, maar dan hard, met uithalen
+      let kracht, dek = null, luid = 0, uithaal = 0;
       if (h.klik) kracht = .6;
       else if (!h.sprak) kracht = 0;
       else {
-        const dek = dekking(normT(it(id).zin || it(id).tekst || ""), normT(h.tekst || "")).score;
-        const luid = THREE.MathUtils.clamp((h.piek - .3) / .45, 0, 1);
-        kracht = THREE.MathUtils.clamp(.62 * dek + .38 * luid + (h.tekst ? 0 : .25), 0, 1);
+        dek = h.tekst ? dekking(normT(it(id).zin || it(id).tekst || ""), normT(h.tekst)).score : null;
+        luid = THREE.MathUtils.clamp((h.piek - .3) / .45, 0, 1);
+        uithaal = THREE.MathUtils.clamp((h.spreiding - .04) / .14, 0, 1);
+        const voordracht = .65 * luid + .35 * uithaal;
+        kracht = dek === null ? .15 + .75 * voordracht : dek < .3 ? .25 * voordracht : .2 + .2 * dek + .6 * voordracht;
+        kracht = THREE.MathUtils.clamp(kracht, 0, 1);
       }
-      kern.meet("spel", { wat: "scoor", soort: inhoud ? "inhoud" : it(id).soort, kracht: +kracht.toFixed(2), klik: !!h.klik });
+      kern.meet("spel", { wat: "scoor", soort: inhoud ? "inhoud" : it(id).soort, kracht: +kracht.toFixed(2), klik: !!h.klik, dek: dek === null ? null : +dek.toFixed(2), luid: +luid.toFixed(2), uithaal: +uithaal.toFixed(2) });
       this.krachten.push(kracht);
       await this.schiet(kracht, h.eigen || (h.klik ? r.buf : null), inhoud, m);
     },
@@ -1497,16 +1519,18 @@ export function maakSpelen(X) {
         return { klik: !!k };
       }
       const aan = await begSpreken({}); if (!aan) return { sprak: false };
-      let spraak = 0, stil = 0, piek = 0; const t0 = klok();
+      let spraak = 0, stil = 0, piek = 0; const t0 = klok(), niv = [];
       while (m === mijn() && klok() - t0 < max) {
         const n = micNiveau(); if (spraak > .1) piek = Math.max(piek, n);
+        if (n > .26) niv.push(n);
         if (n > .26) { spraak += .05; stil = 0; } else if (spraak > .25) stil += .05;
         if (spraak > .25 && stil > .9) break;
         if (spraak === 0 && klok() - t0 > 5.5) break;
         await wacht(50);
       }
       const r = await eindSpreken().catch(() => null);
-      return { sprak: spraak > .25, piek, tekst: r?.tekst || "", eigen: r?.eigen ? bijgesneden(r.eigen) : null };
+      const gem = niv.reduce((a, b) => a + b, 0) / (niv.length || 1), spreiding = Math.sqrt(niv.reduce((a, b) => a + (b - gem) ** 2, 0) / (niv.length || 1));
+      return { sprak: spraak > .25, piek, spreiding, tekst: r?.tekst || "", eigen: r?.eigen ? bijgesneden(r.eigen) : null };
     },
     klik() { if (this.fase === "jij" && this.klikt) { this.klikt(true); return true; } return false; },
     spreek(aan) { if (aan) this.klik(); },
@@ -1596,7 +1620,7 @@ export function maakSpelen(X) {
     },
     opruimen() {
       for (const s of this.schoten || []) { scene.remove(s.b); s.b.material.dispose(); } this.schoten = [];
-      this.klikt?.(false); this.klikt = null;
+      this.klikt?.(false); this.klikt = null; this.cueWeg();
     },
     stop() {
       const luistert = kern.luistert?.(); this.fase = null; if (luistert) eindSpreken().catch(() => {});

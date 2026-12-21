@@ -48,7 +48,7 @@
   "voor_scoren": {
     "stem": "beller",
     "wanneer": "begin Scoren (vrij spel)",
-    "tekst": "Kijk niet naar de Kamer. Kijk naar de tribune, daar zitten de mensen thuis. Je collega's zeggen het voor. Zeg het ze na, recht naar de tribune. Hoe feller, hoe voller. Daarna één zin van jezelf."
+    "tekst": "Kijk niet naar de Kamer. Kijk naar de tribune, daar zitten de mensen thuis. Je collega's doen het voor, de tekst krijg je erbij. Lees hem voor, recht naar de tribune. Het gaat niet om wat je zegt. Het gaat om hoe. Daarna één zin van jezelf."
   },
   "na_gehoor": {
     "stem": "beller",
@@ -158,7 +158,7 @@
   "c_scoren": {
     "stem": "beller",
     "wanneer": "Carrière, na Vragen, vóór Scoren (spreken naar de publieke tribune)",
-    "tekst": "Mooie vragen. Alleen: niemand heeft ze gezien. Kijk niet naar de Kamer. Kijk naar de tribune, daar zitten de mensen thuis. Je collega's weten hoe het moet. Luister, en zeg het ze na, recht naar de tribune. Hoe feller, hoe voller. En straks één zin van jezelf. Hij hoeft nergens over te gaan."
+    "tekst": "Mooie vragen. Alleen: niemand heeft ze gezien. Kijk niet naar de Kamer. Kijk naar de tribune, daar zitten de mensen thuis. Je collega's doen het voor, de tekst krijg je erbij. Lees hem voor, recht naar de tribune. Het gaat niet om wat je zegt. Het gaat om hoe. Hoe feller, hoe voller. En straks één zin van jezelf."
   },
   "c_benoemd": {
     "stem": "beller",
