@@ -1,7 +1,7 @@
 // Service worker van Echokamer VR: de app, three.js, het pakket en alle stemmen offline.
-const KERN = "ek-kern-v37", STEMMEN = "ek-stemmen-v1";
+const KERN = "ek-kern-v38", STEMMEN = "ek-stemmen-v1";
 const START = new URL("./", location).pathname;           // /kamer/vr/ of /kamer/lab/ (de speeltuin)
-const BESTANDEN = [START, "/kamer/vr/app.js", "/kamer/vr/kern.js", "/kamer/vr/match.js", "/kamer/vr/spelen.js", "/kamer/vr/verteller.js", "/kamer/vr/carriere.js", "/kamer/vr/lobby.js", "/kamer/vr/lib/geist.ttf", "/kamer/vr/lib/three.module.js", "/kamer/vr/lib/three.core.js",
+const BESTANDEN = [START, "/kamer/vr/app.js", "/kamer/vr/kern.js", "/kamer/vr/match.js", "/kamer/vr/spelen.js", "/kamer/vr/verteller.js", "/kamer/vr/carriere.js", "/kamer/vr/spoor.js", "/kamer/vr/regie.js", "/kamer/vr/scenes/hart.js", "/kamer/vr/lobby.js", "/kamer/vr/lib/geist.ttf", "/kamer/vr/lib/three.module.js", "/kamer/vr/lib/three.core.js",
   "/kamer/vr/pakket.json", "/kamer/werker.js",
   "/kamer/vr/beeld/spreken.jpg", "/kamer/vr/beeld/dwalen.jpg", "/kamer/vr/beeld/luisteren.jpg", "/kamer/vr/beeld/ontwijk.jpg", "/kamer/vr/beeld/aanzet.jpg", "/kamer/vr/beeld/zomer.jpg",
   "/kamer/vr/geluid/zaal.mp3", "/kamer/vr/geluid/dwalen.mp3", "/kamer/vr/geluid/spanning.mp3", "/kamer/vr/geluid/suis.mp3", "/kamer/vr/geluid/vonk.mp3", "/kamer/vr/geluid/hamer.mp3"];

@@ -1620,13 +1620,16 @@ const MODI = { katheder: K, archief: A, gehoor: G, ontwijk: SP.ontwijk, aanzet: 
 // speeltuin: AANSCHUIVEN (de talkshowtafel) staat in een eigen bestand; weg = de tegel verdwijnt, de rest werkt door
 import("/kamer/vr/aanschuif.js").then(x => { MODI.talkshow = x.maakAanschuiven(DEEL); window.ek && (window.ek.T = MODI.talkshow); })
   .catch(() => document.querySelector('[data-modus="talkshow"]')?.remove());
+// speeltuin: ÉÉN ZIN, de proef van het hart van versie 3 (scenes/hart.js); weg = de tegel verdwijnt
+import("/kamer/vr/scenes/hart.js").then(x => { MODI.hart = x.maakHart(DEEL); window.ek && (window.ek.HART = MODI.hart); })
+  .catch(() => document.querySelector('[data-modus="hart"]')?.remove());
 // DE RODE DRAAD (de voorlichter die belt, je binnenstem) staat los; weg = alles zoals het was
 let VT = null, CAR = null;
 // speeltuin: de CARRIÈRE (carriere.js), het verhaal van begin tot eind; zonder dat bestand alleen vrij spel
 import("/kamer/vr/carriere.js").then(x => { CAR = x.maakCarriere(DEEL); window.ek && (window.ek.CAR = CAR); document.body.classList.add("carr"); toonStart(); })
   .catch(() => document.body.classList.add("vrij"));
 import("/kamer/vr/verteller.js").then(x => { VT = x.maakVerteller(DEEL); VT.lobby(); window.ek && (window.ek.VT = VT); }).catch(() => {});
-const NAMEN = { gehoor: "LUISTEREN", katheder: "SPREKEN", archief: "HERBELEVEN", ontwijk: "ONTWIJKEN", aanzet: "AANZETTEN", zomer: "NA DE ZOMER", klok: "UITSTELLEN", scoren: "SCOREN", talkshow: "AANSCHUIVEN" };
+const NAMEN = { gehoor: "LUISTEREN", katheder: "SPREKEN", archief: "HERBELEVEN", ontwijk: "ONTWIJKEN", aanzet: "AANZETTEN", zomer: "NA DE ZOMER", klok: "UITSTELLEN", scoren: "SCOREN", talkshow: "AANSCHUIVEN", hart: "ÉÉN ZIN" };
 function bouwMenu() {
   if (!modus) return;
   if (CAR?.aan) return menu.zet([{ tekst: "ECHOKAMER", grootte: 26, gewicht: 200, spatie: 18, na: 0 }], rij(CAR.menuRij(), 200, 96));
@@ -1666,6 +1669,7 @@ const HINTS = {
   zomer: { left: [["knijp", "houd je vast"], ["mond", "roep om hulp"]], right: [["knijp", "houd je vast"], ["omhoog", "trek je op"]] },
   talkshow: { left: [["mond", "antwoord, of zwijg"]], right: [["B", "menu"]] },
   klok: { left: [["mond", "stel het uit"]], right: [["trigger", "zonder microfoon"], ["B", "menu"]] },
+  hart: { left: [["mond", "geef antwoord"]], right: [["B", "menu"]] },
   scoren: { left: [["mond", "zeg het na, naar de tribune"]], right: [["trigger", "zonder microfoon"], ["B", "menu"]] },
 };
 
@@ -1710,13 +1714,14 @@ async function start(m, opt = {}) {
   }
   await MODI[m].begin(opt);
 }
-const MET_MIC = new Set(["katheder", "speechen", "ontwijk", "aanzet", "zomer", "scoren", "talkshow"]);
+const MET_MIC = new Set(["katheder", "speechen", "ontwijk", "aanzet", "zomer", "scoren", "talkshow", "hart"]);
 // vrij spel: wat op zichzelf staat heeft een eigen tegel; die wijst naar een ruimte met opties
 const TEGELS = {
   gehoor: () => ["gehoor", { direct: "zoek" }],
   herkennen: () => ["gehoor", { direct: "lr", titel: "HERKENNEN" }],
   katheder: () => ["katheder", K.stand === "speech" ? { stand: "woorden" } : {}],
   speechen: () => ["katheder", { stand: "speech", titel: "SPEECHEN" }],
+  hart: () => ["hart", { titel: "" }],
   zomer: () => ["klok", {}],          // de tegel Uitstellen: de klok (het oude hangen blijft bereikbaar als modus zomer)
 };
 // publiek alleen wat af is; de rest staat in de speeltuin (/kamer/lab/)

@@ -64,13 +64,14 @@ export function maakVerteller(X) {
   async function klinkt(buf, pos, o, geldig) {
     const v = speel(buf, pos, { soort: "verteller", nat: o.nat ?? 0, ref: o.ref ?? .5, gain: o.gain ?? 1.2 });
     if (o.hoorn) { v.lp.type = "bandpass"; v.lp.frequency.value = 1500; v.lp.Q.value = .6; } else v.lp.frequency.value = o.filter ?? 7000;
-    nu = v;
+    nu = v; o.licht?.spreekt(v);
     const eind = klok() + buf.duration;
     while (klok() < eind) { await wacht(120); if (!geldig()) { try { v.bron.stop(); } catch {} nu = null; return false; } }
     nu = null; return true;
   }
 
   // de telefoon: twee keer overgaan, opnemen, hij praat, ophangen
+  // o.licht: het licht van de telefoon (regie.js) · o.na[k]: na die zin wachten (op jouw antwoord); geeft hij een sleutel terug, dan zegt hij die ook nog
   async function bel(keys, geldig = () => true, o = {}) {
     await klaar;
     if (!aan() || !keys.length || praat) return false;
@@ -80,23 +81,25 @@ export function maakVerteller(X) {
       const bs = lijst.map(laad);
       belBuf ||= toon(1.05, 425, s => (Math.sin(2 * Math.PI * 25 * s) > -.2 ? 1 : .35));
       tuutBuf ||= toon(.28, 425, () => 1);
-      duik(true, .14);
+      duik(true, .14); o.licht?.begin();
       for (let r = 0; r < 2; r++) {
-        speel(belBuf, hoorn().add(V(-.25, -.35, .1)), { soort: "verteller", gain: .5, nat: .05, ref: .8 }); puls(hoofd(), .35);
+        speel(belBuf, hoorn().add(V(-.25, -.35, .1)), { soort: "verteller", gain: .5, nat: .05, ref: .8 }); o.licht ? o.licht.rinkel(r) : puls(hoofd(), .35);
         await wacht(r ? 1700 : 2300); if (!geldig()) return false;
       }
       klank(hoorn(), "knop", .5); await wacht(450);
-      for (const [i, k] of lijst.entries()) {
-        const buf = await bs[i]; if (!geldig()) return false; if (!buf) continue;
+      for (let i = 0; i < lijst.length; i++) {      // de lijst kan groeien: hij reageert op wat je zei
+        const k = lijst[i], buf = await (bs[i] ||= laad(k)); if (!geldig()) return false; if (!buf) continue;
         markeer(k);
-        if (!await klinkt(buf, hoorn(), { hoorn: true, gain: 1.3, nat: .02, ref: .6 }, geldig)) return false;
+        if (!await klinkt(buf, hoorn(), { hoorn: true, gain: 1.3, nat: .02, ref: .6, licht: o.licht }, geldig)) return false;
+        const meer = await o.na?.[k]?.(); if (!geldig()) return false;
+        if (meer && script?.[meer]) lijst.push(meer);
         await wacht(i < lijst.length - 1 ? 450 : 300); if (!geldig()) return false;
       }
       klank(hoorn(), "knop", .4); await wacht(180);
       speel(tuutBuf, hoorn(), { soort: "verteller", gain: .25, nat: 0, ref: .6 });
       await wacht(600);
       return true;
-    } finally { praat = false; laatst = klok(); duik(false); kern.meet("verteller", { wat: "bel", regels: lijst.join(",") }); }
+    } finally { praat = false; laatst = klok(); duik(false); o.licht?.einde(); kern.meet("verteller", { wat: "bel", regels: lijst.join(",") }); }
   }
 
   // een gedachte: midden in je hoofd, droog, kort. Alleen als het stil is aan jouw kant

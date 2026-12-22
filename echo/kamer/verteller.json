@@ -239,5 +239,25 @@
     "stem": "binnen",
     "wanneer": "Scoren: het slot, na de laatste melding",
     "tekst": "Iedereen hoort het. Niemand luistert."
+  },
+  "hart_vraag": {
+    "stem": "beller",
+    "wanneer": "Eén zin: hij belt en wacht op je antwoord",
+    "tekst": "Gefeliciteerd, je zit erin. Eén vraag nog, voor het persbericht. Waarom wil je dit eigenlijk?"
+  },
+  "hart_mooi": {
+    "stem": "beller",
+    "wanneer": "je gaf antwoord",
+    "tekst": "Mooi. Die houden we erin."
+  },
+  "hart_zelf": {
+    "stem": "beller",
+    "wanneer": "je zei niets, of je hebt geen microfoon",
+    "tekst": "Geeft niks. Ik schrijf zelf wel iets op."
+  },
+  "hart_terug": {
+    "stem": "beller",
+    "wanneer": "na de hamer, in de lege zaal",
+    "tekst": "Ik ben het nog even. Ik ruim net je bureau leeg, en toen kwam ik nog iets tegen. Dit zei je, die eerste avond."
   }
 }
