@@ -156,6 +156,10 @@ def _scribe(audio: bytes, naam: str, mime: str, rang: int, woorden: bool, klaar=
 def verstaan(audio: bytes, naam: str = "w.wav", mime: str = "audio/wav", rang: int = 0,
              klaar: threading.Event | None = None, voorkeur: str = "eleven") -> dict:
     """Tekst en woorden. voorkeur='deepinfra' voor oogstwerk: dat is goedkoper en precies genoeg voor zinnen."""
+    if os.environ.get("KAMER_STT") == "lokaal":        # oogsten op de Mac: ons eigen oor (benchmark/stt_nl/oor_server.py), gratis en beter
+        r = _http.post("http://127.0.0.1:8797/", data=audio, timeout=120)
+        r.raise_for_status()
+        return r.json()
     if voorkeur == "eleven" and eleven_bruikbaar():
         try:
             j = _scribe(audio, naam, mime, rang, True, klaar)

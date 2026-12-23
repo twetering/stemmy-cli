@@ -8,6 +8,7 @@ De audio halen we als HLS-venster: alleen de segmenten van ±2 s die we nodig he
 from __future__ import annotations
 
 import json
+import os
 import re
 import subprocess
 import threading
@@ -118,6 +119,9 @@ def _segment_begin(m3u8: str) -> float | None:
     return int(m.group(1)) / 1e7 if m else None
 
 
+# Live is 16 kHz genoeg (klein, dus snel naar de spraakherkenner). Oogsten we vooraf op de Mac, dan nemen we het geluid
+# zoals het is: Debat Direct zendt 48 kHz uit, met hoge tonen tot 15 kHz. Bij 16 kHz klinkt een stem dof.
+SR = int(os.environ.get("KAMER_SR", 16000))
 _pool = ThreadPoolExecutor(96)   # ruim: elke clip haalt al zijn segmenten echt tegelijk
 
 
@@ -142,7 +146,7 @@ def _haal_parallel(m3u8: str, uit: Path) -> bool:
         return False
     mp4 = uit.with_suffix(".mp4")
     mp4.write_bytes(b"".join(delen))
-    p = subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", str(mp4), "-vn", "-ac", "1", "-ar", "16000", str(uit)],
+    p = subprocess.run(["ffmpeg", "-loglevel", "error", "-y", "-i", str(mp4), "-vn", "-ac", "1", "-ar", str(SR), str(uit)],
                        capture_output=True, timeout=20)
     mp4.unlink(missing_ok=True)
     return p.returncode == 0 and uit.exists() and uit.stat().st_size > 2000

@@ -1,6 +1,7 @@
 """
 Het koor: Kamerleden over de Kamer zelf, en zinnen uit dezelfde mal. Met de hand gekozen (koor.json), hier geknipt.
 
+    KAMER_STT=lokaal KAMER_SR=48000 PYTHONPATH=. venv/bin/python -m echo.kamer.koor [groepen]      # eigen oor (oor_server.py), vol geluid
     PYTHONPATH=. venv/bin/python -m echo.kamer.koor            # knipt wat er nog niet is → data/koor/koor.json + mp3's
 
 Draait op de Mac, niet op de server: de clips gaan mee met een gewone uitrol (deploy/bijwerken.sh).
@@ -14,11 +15,11 @@ import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-from . import knip, spel
+from . import debatdirect, knip, krenten, spel
 
 LIJST = Path(__file__).parent / "koor.json"
 UIT = knip.DATA / "koor"
-GROEPEN = ("koor", "social", "tekst", "luxe", "mal")
+GROEPEN = ("koor", "social", "tekst", "luxe", "mal", "cliche")
 
 
 def een(x, titels):
@@ -39,7 +40,10 @@ def een(x, titels):
         return groep, r, None, str(e)
     if not m:
         return groep, r, None, "niet gelukt"
-    shutil.copyfile(knip.CLIPS / f"{m['id']}.mp3", UIT / f"{m['id']}.mp3")
+    if debatdirect.SR >= 44100:              # vol geluid (KAMER_SR=48000): meteen even luid maken, zoals de krenten
+        krenten.schrijf(krenten.even(krenten.lees(knip.CLIPS / f"{m['id']}.mp3")), UIT / f"{m['id']}.mp3")
+    else:
+        shutil.copyfile(knip.CLIPS / f"{m['id']}.mp3", UIT / f"{m['id']}.mp3")
     return groep, r, dict(id=m["id"], groep=groep, groep_sleutel=groep, soort=r.get("soort"), zin=wat, tekst=wat, spreker=t["spreker"], partij=partij,
                           wie=wie, titel=t["titel"], moment=t["moment"], link=t["link"], duur=m["duur"], woorden=m.get("woorden"),
                           controle=m.get("controle"), terug=m.get("terug")), None
