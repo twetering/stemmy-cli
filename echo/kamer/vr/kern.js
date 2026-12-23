@@ -619,6 +619,7 @@ export const toets = {}; let kijk = { yaw: 0, pitch: 0 }, sleep = null;
 export const actiefSpel = { aan: false };
 // telefoon.js: de telefoon zelf als kijkvenster. yaw/pitch = waar hij heen wijst, y0/p0 = wat we daarbij optellen (slepen, plaats, kijkOmlaag)
 export const gyro = { aan: false, yaw: 0, pitch: 0, y0: 0, p0: 0 };
+export const bijTik = [];              // idem, maar vóór de microfoonvraag; alleen op de telefoon gevuld (telefoon.js)
 export const bijStart = [];            // wat er in dezelfde tik als 'start' moet gebeuren (iOS vraagt alleen dan om toestemming)
 // twee versies van dezelfde code: de publieke Echokamer (/kamer/vr/) en de speeltuin (/kamer/lab/) met alle experimenten
 export const LAB = location.pathname.startsWith("/kamer/lab");
@@ -759,7 +760,7 @@ export function hud(t) {
 export const HUD = APPARAAT === "mobiel" ? "beweeg je telefoon om rond te kijken · tik = kiezen" : "slepen = kijken · WASD = lopen · klik = kiezen · spatie = spreken · M = menu · Esc = terug · H = deze hulp";
 export async function bril(opEinde) {
   audio(); for (const f of bijStart) f();
-  if (navigator.xr && await navigator.xr.isSessionSupported?.("immersive-vr").catch(() => false)) {
+  if (!bijTik.length && navigator.xr && await navigator.xr.isSessionSupported?.("immersive-vr").catch(() => false)) {
     try {
       const sessie = await navigator.xr.requestSession("immersive-vr", { optionalFeatures: ["local-floor", "bounded-floor", "hand-tracking"] });
       await renderer.xr.setSession(sessie);
@@ -783,15 +784,18 @@ const LIVE = "wss://api.elevenlabs.io/v1/speech-to-text/realtime";
 export const stem = { mic: null, staat: "uit", niveau: 0 };     // staat: uit | vraagt | aan | geweigerd
 let werker = null, opnemen = false, ruw = [], wachtrij = [], rest = new Float32Array(0), opweg = 0;
 let lokaal = false, pcm16 = [], rijtje = [], ws = null, wsOpen = false, definitief = "", deel = "", opDef = null, sleutel = null, spraak = 0, stil = 0, opStil = null;
+// iOS: 'playback' klinkt ook met het schuifje op stil, maar dan weigert de microfoon; dus vóór elke microfoonvraag omzetten
+export function sessieGeluid(soort) { if (NIEUW) try { if (navigator.audioSession) navigator.audioSession.type = soort; } catch {} }
 export async function micAan() {
   if (stem.mic) return true;
   if (!navigator.mediaDevices?.getUserMedia) { stem.staat = "geweigerd"; return false; }
   stem.staat = "vraagt";
+  sessieGeluid("play-and-record");
   try {
     stem.mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } });
     stem.staat = "aan"; localStorage.setItem("ek-mic", "aan"); if (!verstaanBron.eigen) haalSleutel(); meet("mic", { staat: "aan" });
     return true;
-  } catch { stem.staat = "geweigerd"; meet("mic", { staat: "geweigerd" }); return false; }
+  } catch { stem.staat = "geweigerd"; sessieGeluid("playback"); meet("mic", { staat: "geweigerd" }); return false; }
 }
 export const kanSpreken = () => !!stem.mic && navigator.onLine;
 // eerder toestemming gegeven? dan meteen aan, zonder vraag

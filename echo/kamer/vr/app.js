@@ -199,13 +199,16 @@ const nuTegel = () => staat.modus === "klok" ? "zomer" : staat.modus === "gehoor
 const PUBLIEK = VOLGORDE.filter(t => t !== "aanzet" && t !== "hart").concat("klok"), MAG = m => kern.LAB || PUBLIEK.includes(m) || !!staat.CAR?.aan;
 if (!kern.LAB) for (const b of document.querySelectorAll("[data-modus]")) if (!MAG(b.dataset.modus)) b.remove();
 if (kern.LAB) document.body.classList.add("lab");
+// op de telefoon is er geen bril: geluid en bewegingssensor in deze ene tik, dan de microfoonvraag, en meteen door
+async function opTelefoon() { if (!kern.bijTik.length) return; kern.audio(); for (const f of kern.bijTik) await f(); }
 async function betreden(tegel) {
   if (!staat.pakket) return;
   const [m, opt] = TEGELS[tegel]?.() || [tegel, {}];
   // de microfoon vragen we hier, in de lobby: midden in de bril kan de Quest geen toestemmingsvraag tonen
+  await opTelefoon();
   if (MET_MIC.has(tegel) && !stem.mic && stem.staat !== "geweigerd") {
     stem.staat = "vraagt"; toonMic(); await micAan(); toonMic();
-    if (navigator.userActivation && !navigator.userActivation.isActive) return;      // de vraag duurde te lang voor de bril: tik nog een keer
+    if (!kern.bijTik.length && navigator.userActivation && !navigator.userActivation.isActive) return;      // de vraag duurde te lang voor de bril: tik nog een keer
   }
   $("lobby").hidden = true;
   await bril(stoppen);
@@ -214,9 +217,10 @@ async function betreden(tegel) {
 // de carrière: de microfoon één keer vragen (in de lobby, zie hierboven), dan het verhaal in
 async function betredenCarriere(vanaf) {
   if (!staat.pakket || !staat.CAR) return;
+  await opTelefoon();
   if (!stem.mic && stem.staat !== "geweigerd") {
     stem.staat = "vraagt"; toonMic(); await micAan(); toonMic();
-    if (navigator.userActivation && !navigator.userActivation.isActive) return;
+    if (!kern.bijTik.length && navigator.userActivation && !navigator.userActivation.isActive) return;
   }
   $("lobby").hidden = true;
   await bril(stoppen);

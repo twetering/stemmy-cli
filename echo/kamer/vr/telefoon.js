@@ -6,7 +6,7 @@
 //   spreken  een ronde knop rechtsonder, ingedrukt houden (in de carrière luistert de scène meestal vanzelf)
 //   ☰ en ✕   menu en terug, rechtsboven
 // Los te halen: zonder dit bestand werkt slepen en tikken nog steeds.
-import { THREE, invoer, gyro, bijStart, menu, verbergMenu, actiefSpel, loop, renderer, klok } from "/kamer/vr/kern.js";
+import { THREE, invoer, gyro, bijTik, bijStart, menu, verbergMenu, actiefSpel, loop, renderer, klok } from "/kamer/vr/kern.js";
 import * as kern from "/kamer/vr/kern.js";
 
 const STIJL = `
@@ -16,6 +16,8 @@ canvas#zaal { touch-action:none; -webkit-user-select:none; user-select:none; -we
 #tel button, #tel .stok { position:absolute; pointer-events:auto; touch-action:none; -webkit-user-select:none; user-select:none; -webkit-tap-highlight-color:transparent;
   border:1px solid rgba(243,236,224,.28); background:rgba(12,10,8,.28); color:rgba(243,236,224,.8); border-radius:50%; padding:0; display:grid; place-items:center; }
 #tel .klein { width:44px; height:44px; font-size:17px; top:calc(12px + env(safe-area-inset-top)); }
+#tel .klein svg { width:20px; height:20px; }
+#hud { bottom:calc(150px + env(safe-area-inset-bottom)); }
 #tel .menu { right:calc(66px + env(safe-area-inset-right)); } #tel .terug { right:calc(14px + env(safe-area-inset-right)); }
 #tel .spreek { width:76px; height:76px; right:calc(22px + env(safe-area-inset-right)); bottom:calc(26px + env(safe-area-inset-bottom)); transition:background .15s, transform .15s; }
 #tel .spreek svg { width:26px; height:26px; }
@@ -26,7 +28,7 @@ canvas#zaal { touch-action:none; -webkit-user-select:none; user-select:none; -we
 
 document.head.appendChild(Object.assign(document.createElement("style"), { textContent: STIJL }));
 const tel = Object.assign(document.createElement("div"), { id: "tel", hidden: true });
-tel.innerHTML = `<button class="klein menu" aria-label="Menu">☰</button><button class="klein terug" aria-label="Terug">✕</button><div class="stok" aria-label="Lopen"><i></i></div>
+tel.innerHTML = `<button class="klein menu" aria-label="Menu"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M5 7.5h14M5 12h14M5 16.5h14"/></svg></button><button class="klein terug" aria-label="Terug"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button><div class="stok" aria-label="Lopen"><i></i></div>
 <button class="spreek" aria-label="Ingedrukt houden om te spreken"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg></button>`;
 document.body.appendChild(tel);
 const $ = s => tel.querySelector(s), knop = $(".spreek"), stok = $(".stok"), dop = $(".stok i");
@@ -61,17 +63,20 @@ function draait(e) {
   gyro.pitch = Math.atan2(v_.y, plat);
   if (++gehoord === 3) { gyro.y0 = -gyro.yaw; gyro.p0 = -gyro.pitch; gyro.aan = true; }     // hoe je hem nu vasthoudt, is recht vooruit
 }
+let gevraagd = false, dicht = false;
 async function kijkAan() {
-  try { if (typeof DeviceOrientationEvent !== "undefined" && DeviceOrientationEvent.requestPermission && await DeviceOrientationEvent.requestPermission() !== "granted") return kern.hud("sleep om rond te kijken · tik = kiezen"); }
-  catch { return; }
+  if (gevraagd) return; gevraagd = true;
+  try { if (typeof DeviceOrientationEvent !== "undefined" && DeviceOrientationEvent.requestPermission && await DeviceOrientationEvent.requestPermission() !== "granted") { dicht = true; return; } }
+  catch { dicht = true; return; }
   removeEventListener("deviceorientation", draait); addEventListener("deviceorientation", draait);
 }
 let slot = null;
 const wakker = async () => { try { if (actiefSpel.aan && document.visibilityState === "visible") slot = await navigator.wakeLock?.request("screen"); } catch {} };
 document.addEventListener("visibilitychange", () => { wakker(); if (document.visibilityState === "visible" && kern.ac?.state !== "running") kern.ac?.resume?.().catch(() => {}); });
+bijTik.push(kijkAan);
 bijStart.push(() => {
-  try { if (navigator.audioSession) navigator.audioSession.type = kern.stem.staat === "aan" ? "play-and-record" : "playback"; } catch {}      // iOS: ook geluid met het schuifje op stil
-  if (!gyro.aan) kijkAan(); setTimeout(wakker, 500);
+  kern.sessieGeluid(kern.stem.mic ? "play-and-record" : "playback");      // iOS: ook geluid met het schuifje op stil
+  setTimeout(() => { wakker(); if (dicht) kern.hud("sleep om rond te kijken · tik = kiezen"); }, 500);
 });
 
 let vorig = klok();
