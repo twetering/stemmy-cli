@@ -11,6 +11,7 @@ import {
   lampje,
 } from "/kamer/vr/zaal.js";
 import { K } from "/kamer/vr/scenes/katheder.js";
+import { telefoon, koorKies } from "/kamer/vr/regie.js";
 
 // het blok: een hele zin (één woord zegt te weinig om over na te denken); het vlag-woord in goud
 const blok = tekstVlak(.9, .44, 1024); blok.visible = false; blok.material.opacity = 1; scene.add(blok);
@@ -42,6 +43,12 @@ geest.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints([V(0, 0, 0), V
 geest.visible = false; scene.add(geest);
 const pijl = tekstVlak(.6, .16, 512); scene.add(pijl);
 
+// wat er op je afkomt: een zin uit het archief, of (versie 3) iemand die zegt dat iets 'geen luxe' is
+const ding = id => {
+  const s = stemmen()[id]; if (s) return { clip: "z" + s.zin.id, tekst: s.zin.tekst, woord: s.woord, w0: s.zin.w0, w1: s.zin.w1, p: partijVan(s), lr: lrVan(id) };
+  const x = staat.pakket.spel.items[id]; return { clip: id, tekst: x.zin, woord: "", w0: 0, w1: x.duur, p: x.partij, lr: staat.pakket.lr[x.partij] ?? 0 };
+};
+const eigenScene = () => G.opt?.direct === "lr" || G.opt?.dag;       // dan meldt links-of-rechts zich klaar
 const heeftZinnen = () => Object.values(stemmen()).some(s => s.zin);
 const Spel = {
   aan: false, rondes: [], i: 0, uitslag: [], stand: null, rechts: V(1, 0, 0), vooruit: V(0, 0, -1), lijn: null,
@@ -53,7 +60,14 @@ const Spel = {
     const verrassend = schud(pool.filter(id => Math.sign(lrVan(id)) !== verwacht(id))), gewoon = schud(pool.filter(id => Math.sign(lrVan(id)) === verwacht(id)));
     const v = verrassend.slice(0, Math.ceil(n / 2));
     this.rondes = schud([...v, ...gewoon.slice(0, n - v.length)]);
-    if (!this.rondes.length) { if (G.opt?.direct === "lr") setTimeout(() => { if (staat.modus === "gehoor") staat.DEEL.klaar("gehoor"); }, 1500); return; }   // geen zinnen: niets te herkennen
+    this.luxe = [];
+    if (opt.luxe) {        // zes partijen, één mal: om en om van links en rechts, en geen partij twee keer
+      const kant = { "-1": [], 1: [] }, al = new Set();
+      for (const id of koorKies(staat.pakket, "luxe", null, 9)) { const d = ding(id); if (!d.p || !partijZetels[d.p] || al.has(d.p)) continue; al.add(d.p); (kant[Math.sign(d.lr) || 1]).push(id); }
+      for (let k = 0; k < 9; k++) { const id = kant[k % 2 ? 1 : -1].shift(); if (id) this.luxe.push(id); }
+      this.rondes.push(...this.luxe.slice(0, opt.luxe));
+    }
+    if (!this.rondes.length) { if (eigenScene()) setTimeout(() => { if (staat.modus === "gehoor") staat.DEEL.klaar("gehoor"); }, 1500); return; }   // geen zinnen: niets te herkennen
     audio(); stilte(); G.actief = false; intro.m.visible = false; ++staat.bezig; verbergMenu(); kaart.material.opacity = 0;
     plaats(V(0, 0, -4.4), C); U.uBasis.value = .03; figurenReset(true);
     this.aan = true; this.i = 0; this.uitslag = [];
@@ -89,14 +103,14 @@ const Spel = {
   async ronde() {
     if (!this.aan) return;
     if (this.i >= this.rondes.length) return this.einde();
-    const id = this.rondes[this.i], s = stemmen()[id], mijn = staat.bezig;
-    groot.material.opacity = 0; schrijfBlok(s.zin.tekst, s.woord);
+    const id = this.rondes[this.i], s = ding(id), mijn = staat.bezig;
+    groot.material.opacity = 0; schrijfBlok(s.tekst, s.woord);
     const h = hoofd(); this.richt();
     this.van = h.clone().addScaledVector(this.vooruit, 14).setY(h.y + .3); this.naar = h.clone().addScaledVector(this.vooruit, .72).setY(h.y - .14);
     this.id = id; this.t0 = klok(); this.duur = 3.2; this.stand = "komt"; this.stem = null;
     blok.position.copy(this.van); blok.material.opacity = 1; blok.visible = true;
     for (const c of controllers) c.userData.zij = [];
-    const buf = await laad("z" + s.zin.id).catch(() => null);
+    const buf = await laad(s.clip).catch(() => null);
     if (mijn !== staat.bezig || !this.aan) return;
     if (!buf) { this.i++; return this.ronde(); }
     this.stem = speel(buf, blok.position, { soort: "spel", gain: 1.4, ref: 2, nat: .25 });          // de hele zin, recht voor je
@@ -147,16 +161,16 @@ const Spel = {
     if (this.stem) try { this.stem.bron.stop(); } catch {}
   },
   async toon() {
-    const id = this.id, s = stemmen()[id], p = partijVan(s), lr = lrVan(id), goed = Math.sign(lr) === this.kant, pos = partijPlek(p), mijn = staat.bezig;
+    const id = this.id, s = ding(id), { p, lr } = s, goed = Math.sign(lr) === this.kant, pos = partijPlek(p), mijn = staat.bezig;
     this.uitslag.push({ id, kant: this.kant, lr, goed });
     klank(pos, goed ? "ding" : "fout"); puls(pos, 2.8); puls(pos, 1.2, .4);
     for (const f of figuren) if (f.z.partij === p) { f.m.material.color.set(lrKleur(lr)); f.m.material.opacity = .75; }
     this.lijn = lijnen([...hoofd().add(V(0, -.35, 0)).toArray(), ...pos.toArray()], lijnMateriaal(goed ? 0x7fe3c4 : 0xff6b5b, .7)); scene.add(this.lijn);
     naam(pos.clone().add(V(0, .5, 0)), p, 3.6);
-    const buf = await laad("z" + s.zin.id).catch(() => null);
+    const buf = await laad(s.clip).catch(() => null);
     let duur = 0;
     if (buf && this.aan && mijn === staat.bezig) {             // het stuk rond het woord nog eens, nu vanaf de partij
-      const vanaf = Math.max(0, s.zin.w0 - 1.6); duur = Math.min(buf.duration - vanaf, s.zin.w1 - vanaf + 1.4);
+      const vanaf = Math.max(0, s.w0 - 1.6); duur = Math.min(buf.duration - vanaf, s.w1 - vanaf + 1.4);
       speel(buf, pos, { soort: "spel", vanaf, duur, gain: 1.7, ref: 3, rolloff: .6, nat: .35 });
     }
     await wacht(Math.max(3300, duur * 1000 + 900));
@@ -165,12 +179,23 @@ const Spel = {
     if (!this.aan || mijn !== staat.bezig) return;
     this.i++; this.ronde();
   },
-  einde() {
+  // alle 'geen luxe' nog eens, van links naar rechts door de zaal, steeds dichter op elkaar: je hoort de mal
+  async mal() {
+    const mijn = staat.bezig, rij = [...this.luxe].sort((a, b) => ding(a).lr - ding(b).lr);
+    for (let k = 0; k < rij.length * 2; k++) {
+      const d = ding(rij[k % rij.length]), buf = await laad(d.clip).catch(() => null); if (mijn !== staat.bezig || staat.modus !== "gehoor") return; if (!buf) continue;
+      const pos = partijPlek(d.p); speel(buf, pos, { soort: "koor", gain: 1.4 - k * .06, ref: 3, rolloff: .6, nat: .35 }); puls(pos, 1.8);
+      await wacht(Math.max(330, buf.duration * 1000 * (.8 - k * .08)));
+    }
+    await wacht(1800);
+  },
+  async einde() {
     this.stop(); kern.meet("einde", { spel: "lr" });
+    if (this.luxe?.length) { figurenReset(true); await this.mal(); if (staat.modus !== "gehoor") return; }
     // de zaal in de kleuren van wat je hoorde, even, en dan weer kiezen
     for (const f of figuren) if (f.z.partij) { f.m.material.color.copy(lrKleur(staat.pakket.lr?.[f.z.partij])); f.m.material.opacity = .55; }
     for (const z of schud(zetels).slice(0, 30)) puls(z.pos, .8, Math.random() * 1.5);
-    if (G.opt?.direct === "lr") { setTimeout(() => { if (staat.modus === "gehoor" && !Spel.aan) staat.DEEL.klaar("gehoor"); }, 3500); return; }   // Herkennen als eigen scène
+    if (eigenScene()) { setTimeout(() => { if (staat.modus === "gehoor" && !Spel.aan) staat.DEEL.klaar("gehoor"); }, 3500); return; }   // Herkennen als eigen scène
     setTimeout(() => { if (staat.modus === "gehoor" && !Spel.aan) { figurenReset(true); G.keuze(); } }, 4000);
   },
   stop() {
@@ -198,8 +223,16 @@ const G = {
     this.pool = Object.keys(stemmen()).filter(isWoord);
     this.opt = opt; this.gevonden = 0;
     if (opt.direct === "lr") return Spel.start(opt);
-    if (opt.direct === "zoek") return this.nieuweRonde();
+    if (opt.direct === "zoek" || opt.dag) return this.nieuweRonde();
     this.keuze();
+  },
+  // de eerste dag: van zoeken naar herkennen, in dezelfde zaal, met alleen een telefoontje ertussen
+  async naarHerkennen() {
+    const mijn = ++staat.bezig, geldig = () => staat.bezig === mijn && staat.modus === "gehoor";
+    this.zoekWoordWeg(); lampje.material.opacity = 0; figurenReset(true); U.uBasis.value = 0;
+    await wacht(900); if (!geldig()) return;
+    await staat.VT?.bel(["c_herkennen"], geldig, { altijd: true, kort: true, licht: telefoon }); if (!geldig()) return;
+    Spel.start({ rondes: 4, luxe: 4 });
   },
   keuze(eerste = "ZOEK DE STEM") {
     intro.zet([], [{ tekst: eerste, x: 60, y: 257, w: 440, h: 96, grootte: 30, vol: true, actie: () => this.nieuweRonde() },
@@ -297,7 +330,7 @@ const G = {
     stilte("babbel");
     await K.koor(this.doel.woord, v.stemmen, "", null);
     if (staat.bezig !== mijn + 1) return;
-    if (this.opt?.vinden && this.gevonden >= this.opt.vinden) return staat.DEEL.klaar("gehoor");
+    if (this.opt?.vinden && this.gevonden >= this.opt.vinden) return this.opt.dag ? this.naarHerkennen() : staat.DEEL.klaar("gehoor");
     if (staat.VT && !staat.CAR?.aan) { await staat.VT.na("gehoor", this.gevonden); if (staat.bezig !== mijn + 1) return; }
     if (this.opt?.direct === "zoek") return this.nieuweRonde();
     this.keuze("VOLGENDE STEM");

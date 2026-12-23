@@ -6,9 +6,11 @@ import {
 } from "/kamer/vr/kern.js";
 import * as kern from "/kamer/vr/kern.js";
 import { stemmen, staat, partijVan, isWoord, _p } from "/kamer/vr/staat.js";
-import { fnv, lrKleur, MIDDEN_K, zaal, kaartVan, lrVan } from "/kamer/vr/zaal.js";
+import { fnv, lrKleur, MIDDEN_K, zaal, kaartVan, lrVan, zetelVan, C, VOORZITTER } from "/kamer/vr/zaal.js";
 import { stil } from "/kamer/vr/scenes/katheder.js";
 import { Spel } from "/kamer/vr/scenes/luisteren.js";
+import * as spoor from "/kamer/vr/spoor.js";
+import { luister, vraagZin, koorzin } from "/kamer/vr/regie.js";
 
 // ═════════════════════════════════════════════════════════════════════
 //  II · ARCHIEF — alle uitspraken als sterren, in vijf ordeningen
@@ -21,7 +23,7 @@ import { Spel } from "/kamer/vr/scenes/luisteren.js";
 //  Niet elke ster hoort in elke ordening: woorden in onderwerp/gevoel/tijd, zinnen in zinnen, alles in partijen.
 // ═════════════════════════════════════════════════════════════════════
 let punten = new THREE.Points(), puntIds = [], puntPos = [], lagen = {}, overgang = null, zichtbaar = null;
-const labels = { onderwerp: [], gevoel: [], tijd: [], zinnen: [], partijen: [] };     // [{m, pos, ids, kleur}]
+const labels = { onderwerp: [], gevoel: [], tijd: [], zinnen: [], partijen: [], kamer: [] };     // [{m, pos, ids, kleur}]
 const woordLabels = [];      // de woorden die een fractie bezit, in de ordening 'partijen'
 const kabinetPunten = new Set();   // kabinet en voorzitter: geen fractie, dus geen woorden; zij blijven altijd hun zinnen fluisteren
 const BASIS_LAGEN = ["onderwerp", "zinnen", "partijen"], MEER_LAGEN = ["gevoel", "tijd"];
@@ -161,6 +163,18 @@ function bouwArchief() {
   puntPos = puntIds.map((id, i) => V().fromArray(o, i * 3));
   zichtbaar = woord;
 }
+// versie 3: de ordening waar alles in eindigt: elke uitspraak op de zetel van wie hem deed. Van dichtbij de Tweede Kamer
+function kamerLaag() {
+  const n = puntIds.length, p = new Float32Array(n * 3), k = new Float32Array(n * 3), g = new Float32Array(n);
+  puntIds.forEach((id, i) => {
+    const z = zetelVan({ id, ...stemmen()[id] }).pos;
+    p.set([z.x + (Math.random() - .5) * .5, z.y + .1 + Math.random() * .55, z.z + (Math.random() - .5) * .4], i * 3); k.set([.95, .86, .7], i * 3); g[i] = .06 + Math.random() * .04;
+  });
+  lagen.kamer = [p, k, g]; lagen.weg = [p, k, new Float32Array(n)]; labels.weg = [];
+}
+// jouw zin als ster: warm goud, iets groter dan de rest. Kom je in de buurt, dan hoor je hem
+const mijnSter = new THREE.Sprite(new THREE.SpriteMaterial({ map: kern.gloed(), color: 0xffd27a, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+mijnSter.scale.setScalar(.55); mijnSter.visible = false; mijnSter.userData = { t: -99, buf: null }; scene.add(mijnSter);
 const vloer = (() => {   // een zachte cirkel aan je voeten, zodat je weet waar boven en onder is
   const s = []; for (const r of [.45, 1.4]) poly(cirkel(V(), r, .01), s);
   const m = lijnen(s, new THREE.LineBasicMaterial({ color: 0x3a362f })); rig.add(m); m.visible = false; return m;
@@ -171,7 +185,9 @@ const A = {
   // opt.epiloog: de carrière eindigt hier; je zweeft vanzelf langs wat we zeiden, en je binnenstem vertelt
   begin(opt = {}) {
     U.uBasis.value = 0; zaal.visible = false; punten.visible = true; vloer.visible = true;
+    if (opt.epiloog === 3) { this.ordening("zinnen", true); return this.epiloog3(); }
     if (opt.epiloog) { const was = this.laag; invoer.lopen = false; invoer.vliegen = false; this.ordening("onderwerp", true); return this.epiloog(was); }
+    if (opt.proloog === 3) { this.ordening("gevoel", true); this.plekVoor("gevoel"); return this.proloog3(); }
     if (opt.proloog) { this.ordening("gevoel", true); this.plekVoor("gevoel"); return this.proloog(); }
     this.ordening(this.laag, true);
     staat.bouwMenu(); toonMenu();
@@ -196,6 +212,103 @@ const A = {
       }
       await wacht(600 + Math.random() * 800);
     }
+  },
+  // ── versie 3 ──────────────────────────────────────────────────────────────────────────────────
+  // BINNENKOMEN: wolken van stemmen. Van ver is het gemurmel; pas als je er vlakbij staat, versta je één mens (wolkTik).
+  // Roep je iets, dan antwoorden de sterren. Dan trekken alle wolken samen, en worden de Tweede Kamer. De telefoon gaat.
+  async proloog3() {
+    const run = this.epRun = (this.epRun || 0) + 1, nog = () => this.epRun === run && staat.modus === "archief", X = staat.DEEL;
+    this.inEpiloog = true; this.wolken = true; kern.ruimte("archief", 0);
+    let binnen = true; const dwaalt = () => nog() && binnen;
+    this.wolkStemmen(dwaalt); this.wolkRoep(dwaalt);
+    await wacht(this.dwaal ?? 45000); if (!nog()) return;
+    // de wolken worden de Kamer: je zweeft naar het midden, en elke stem gaat op zijn zetel zitten
+    binnen = false; invoer.lopen = invoer.vliegen = false; kamerLaag(); zaal.visible = true; vloer.visible = false;
+    if (staat.ster) { scene.remove(staat.ster); staat.ster = null; }
+    this.ordening("kamer"); kern.ruimte("zaal", 4); kern.sfeer("zaal", .1);
+    const weg = this.vlieg(V(0, 0, 0), C, 5.5, nog), t0 = klok();
+    const rumoer = (async () => { for (let k = 0; k < 52 && nog(); k++) {        // iedereen komt binnen en praat door elkaar
+      const i = Math.floor(Math.random() * puntIds.length); laad(puntIds[i]).then(b => { if (nog() && this.wolken) { speel(b, puntPos[i], { soort: "babbel", gain: .35 + k * .02, ref: 2.4, nat: .5 }); puls(puntPos[i], .9); } }).catch(() => {});
+      U.uBasis.value = Math.min(.035, (klok() - t0) * .005); await wacht(Math.max(60, 230 - k * 6));
+    } })();
+    await Promise.all([weg, rumoer]); if (!nog()) return;
+    this.wolken = false; kern.effect("hamer", VOORZITTER, 1.3); puls(VOORZITTER, 3.6); await wacht(180); stilte("babbel"); stilte("droom");
+    await wacht(1500); if (!nog()) return;
+    await koorzin(X, "proloog", nog, { pos: V(-5, 1.5, -6), gain: 1.9, nat: .4 }); if (!nog()) return;
+    this.ordening("weg"); for (let k = 20; k >= 0; k--) { U.uBasis.value = .035 * k / 20; await wacht(50); } if (!nog()) return;
+    await wacht(700); await vraagZin(X, nog, [], "c_gekozen"); if (!nog()) return;
+    this.inEpiloog = false; X.klaar("archief");
+  },
+  async wolkStemmen(nog) {
+    const hier = V();
+    while (nog()) {
+      let n = 0; for (const v of kern.actief) if (v.soort === "droom") n++;
+      if (n < 9) {
+        camera.getWorldPosition(hier); const [pos, , zien] = lagen[this.laag], ver = Math.random() < .35; let best = -1, bd = 99;
+        for (let k = 0; k < 40; k++) {          // meestal iemand vlakbij, soms iemand in de verte
+          const i = Math.floor(Math.random() * puntIds.length); if (!zien[i]) continue;
+          const d = Math.hypot(pos[i * 3] - hier.x, pos[i * 3 + 1] - hier.y, pos[i * 3 + 2] - hier.z); if (d < .7 || d > 18) continue;
+          if (ver) { best = i; break; } if (d < bd) { bd = d; best = i; }
+        }
+        if (best >= 0) { const p = V().fromArray(pos, best * 3); laad(puntIds[best]).then(b => { if (nog()) { speel(b, p, { soort: "droom", gain: .8, ref: 2.2, rolloff: .75, nat: .9, filter: 420, snelheid: .98 }); puls(p, 1.3); } }).catch(() => {}); }
+      }
+      await wacht(260 + Math.random() * 300);
+    }
+  },
+  // de fluisterdrempel: van een stem ver weg hoor je alleen dat er iemand praat. Stap dichterbij, en hij staat naast je
+  wolkTik() {
+    const t = kern.ac.currentTime; let dicht = null, dd = 99;
+    for (const v of actief) if (v.soort === "droom") { v.d = v.pos.distanceTo(_p); if (v.d < dd) { dd = v.d; dicht = v; } }
+    const richt = 1 - THREE.MathUtils.smoothstep(dd, 1.1, 2.6);
+    for (const v of actief) if (v.soort === "droom") {
+      const bij = 1 - THREE.MathUtils.smoothstep(v.d, 1.2, 5.5);
+      v.lp.frequency.setTargetAtTime(400 + 13000 * bij * bij, t, .12); v.nat.gain.setTargetAtTime(.12 + 1.1 * (1 - bij), t, .15);
+      v.g.gain.setTargetAtTime(v.basis * (.55 + .85 * bij) * (v === dicht ? 1 : 1 - .72 * richt), t, .18);
+    }
+  },
+  async wolkRoep(nog) {              // zeg je iets, dan antwoorden de sterren met wie dat ook zei
+    while (nog() && kern.kanSpreken()) { const r = await luister(nog, 60, 6); if (!nog()) return; if (r?.tekst) await this.sterrenbeeld(r.tekst, true); await wacht(300); }
+  },
+  async naarStelsel(laag, naamL, afstand, nog, sec = 5) {
+    if (this.laag !== laag) { this.ordening(laag); await wacht(3100); if (!nog()) return null; }
+    const l = labels[laag].find(l => l.naam === naamL); if (!l) return null;
+    const doel = V(l.pos.x, 0, l.pos.z), r = doel.clone().normalize();
+    await this.vlieg(doel.clone().sub(r.multiplyScalar(afstand)).setY(1.1), doel.clone().setY(1.6), sec, nog); return nog() ? l : null;
+  },
+  async barst(ids, n, tussen, gain, nog) {
+    for (const id of schud(ids || []).slice(0, n)) {
+      if (!nog()) return; const i = puntIds.indexOf(id); if (i < 0) continue; const p = puntPos[i].clone();
+      laad(id).then(b => { if (nog()) { speel(b, p, { soort: "koor", gain, ref: 2.5, rolloff: .8, nat: .45 }); puls(p, 1.8); } }).catch(() => {});
+      await wacht(tussen);
+    }
+  },
+  // HERBELEVEN: niemand vertelt meer iets. Vijf bewegingen (vragen, woede, lachen, dank, twijfel), dan jouw zin als ster tussen wie
+  // iets vergelijkbaars zei. En dan laat de regie je los, zonder dat je het merkt: je kunt weer lopen
+  async epiloog3() {
+    const run = this.epRun = (this.epRun || 0) + 1, nog = () => this.epRun === run && staat.modus === "archief", X = staat.DEEL;
+    this.inEpiloog = true; this.wolken = true; invoer.lopen = invoer.vliegen = false; kern.ruimte("archief", 3);
+    await spoor.zorg(staat.pakket); plaats(V(0, 1, 0), this.zcentra[1] || V(0, 0, -5)); await wacht(1500); if (!nog()) return;
+    if (await this.naarStelsel("zinnen", "waarom", 5.5, nog)) await this.sterrenbeeld("waarom", true); await wacht(900); if (!nog()) return;
+    let l = await this.naarStelsel("gevoel", "kwaad", 4.5, nog); if (l) await this.barst(l.ids, 15, 230, 1.1, nog); await wacht(2200); if (!nog()) return;
+    l = await this.naarStelsel("gevoel", "grappig", 4.5, nog); if (l) await this.barst(l.ids, 7, 620, 1.2, nog); await wacht(2200); if (!nog()) return;
+    l = await this.naarStelsel("zinnen", "dank", 5, nog); if (l) await this.barst(l.ids, 9, 430, 1.15, nog); await wacht(3200); if (!nog()) return;
+    for (let k = 0; k < 2; k++) { await koorzin(X, "slot", nog, { pos: voorJe(3.2, .3).add(V(k ? 1.6 : -1.6, 0, 0)), nat: .7 }); if (!nog()) return; await wacht(1300); }
+    l = await this.naarStelsel("zinnen", "ikwil", 4.2, nog, 6); if (!nog()) return;
+    const z = spoor.zin(), kern0 = l ? l.pos.clone().add(V(0, -2.8, 0)) : voorJe(4, 0), r = kern0.clone().setY(0).normalize();
+    if (l) await this.barst(l.ids, 6, 1100, .95, nog); await wacht(1800); if (!nog()) return;
+    if (z) {
+      mijnSter.position.copy(kern0).sub(r.multiplyScalar(2)).setY(1.7); mijnSter.visible = true; mijnSter.userData.buf = z.buf; mijnSter.userData.t = klok() + z.buf.duration + 8;
+      speel(z.buf, mijnSter.position, { soort: "koor", gain: 1.5, ref: 2.4, nat: .5 }); puls(mijnSter.position, 3); kern.meet("spel", { wat: "zin_ster" });
+      await wacht(z.buf.duration * 1000 + 1500); if (!nog()) return;
+    }
+    // los
+    this.wolken = false; this.inEpiloog = false; invoer.lopen = invoer.vliegen = true; this.bewogen = klok();
+    X.klaar("archief");
+  },
+  sterTik(nu) {
+    const u = mijnSter.userData; if (!mijnSter.visible) return;
+    mijnSter.material.opacity += (.75 + Math.sin(nu * 1.3) * .15 - mijnSter.material.opacity) * .04;
+    if (!this.inEpiloog && u.buf && nu > u.t && mijnSter.position.distanceTo(_p) < 3) { u.t = nu + u.buf.duration + 14; speel(u.buf, mijnSter.position, { soort: "koor", gain: 1.1, ref: 1.4, nat: .3 }); puls(mijnSter.position, 2); }
   },
   // ── EPILOOG (carrière): zes scènes, elk een ordening die er al is; de camera zweeft, de binnenstem vertelt ──
   async epiloog(was) {
@@ -266,6 +379,7 @@ const A = {
     plaats(naar, kijk);
   },
   plekVoor(laag) {
+    if ((this.inEpiloog && this.wolken) || laag === "kamer" || laag === "weg") return;                 // versie 3: je blijft waar je bent, de sterren bewegen
     if (laag === "gevoel") plaats(V(0, 0, 0), labels.gevoel[0]?.pos || V(0, 0, -5));
     else if (laag === "tijd") plaats(V(0, 0, L_TIJD / 2 + 4), V(0, 0, 0));
     else if (laag === "zinnen") plaats(V(0, 0, 0), this.zcentra[0] || V(0, 0, -5));
@@ -346,6 +460,7 @@ const A = {
       }
       if (this.woorden && kern.ac && !overgang && nu - (this.woord0 || 0) > .9 + rust * 1.5) this.partijKoor(nu);
     }
+    this.sterTik(nu); if (this.wolken) { if (kern.ac) this.wolkTik(); return; }
     if (!kern.ac || overgang) return;
     const alleenKabinet = this.laag === "partijen" && this.woorden;      // in de woorden-stand fluistert alleen het kabinet nog zinnen
     if (nu - this.tik0 > .25) {          // dichtbij fluisteren de uitspraken
@@ -418,7 +533,7 @@ const A = {
     return true;
   },
   // alle uitspraken die passen bij wat je zei of koos: na elkaar, met een lijn ertussen
-  async sterrenbeeld(tekst) {
+  async sterrenbeeld(tekst, stilOk = false) {
     audio(); const mijn = ++staat.bezig; stilte("koor");
     const norm = t => (t || "").toLowerCase().normalize("NFC").replace(/[^\p{L}\p{N} ]+/gu, " ").replace(/\s+/g, " ").trim();
     const q = norm(tekst), woorden = q.split(" ").filter(w => w.length > 2);
@@ -427,7 +542,7 @@ const A = {
     if (this.laag === "tijd") kand.sort((a, b) => puntPos[b].z - puntPos[a].z);     // in de tijd: van oud naar nieuw
     if (this.laag === "partijen") kand.sort((a, b) => (lrVan(puntIds[a]) ?? 9) - (lrVan(puntIds[b]) ?? 9));   // van links naar rechts
     if (staat.ster) { scene.remove(staat.ster); staat.ster = null; }
-    if (!kand.length) return stil(voorJe(3));
+    if (!kand.length) return stilOk ? null : stil(voorJe(3));
     const seg = []; for (let k = 0; k < kand.length - 1; k++) seg.push(...puntPos[kand[k]].toArray(), ...puntPos[kand[k + 1]].toArray());
     staat.ster = lijnen(seg, lijnMateriaal(0x7fe3c4, 0)); scene.add(staat.ster);
     for (const i of kand) {
@@ -459,7 +574,8 @@ const A = {
     if (eigen) { const p = hoofd(); speel(eigen, p.clone().add(V(0, -.2, -.5)), { gain: .6, nat: 1.4 }); puls(p, 2); }
     if (tekst) this.sterrenbeeld(tekst); else stil(voorJe(3));
   },
-  stop() { this.epRun = (this.epRun || 0) + 1; this.inEpiloog = false; stilte(); uitklap.m.visible = false; for (const l of woordLabels) l.m.visible = false; if (staat.ster) { scene.remove(staat.ster); staat.ster = null; } punten.visible = false; vloer.visible = false; for (const ls of Object.values(labels)) for (const l of ls) l.m.visible = false; },
+  stop() { if (this.wolken || this.laag === "weg" || this.laag === "kamer") { this.laag = "onderwerp"; } this.wolken = false; mijnSter.visible = false; mijnSter.material.opacity = 0; mijnSter.userData.buf = null; kern.ruimte("zaal", 2);
+    this.epRun = (this.epRun || 0) + 1; this.inEpiloog = false; stilte(); uitklap.m.visible = false; for (const l of woordLabels) l.m.visible = false; if (staat.ster) { scene.remove(staat.ster); staat.ster = null; } punten.visible = false; vloer.visible = false; for (const ls of Object.values(labels)) for (const l of ls) l.m.visible = false; },
 };
 
 export {

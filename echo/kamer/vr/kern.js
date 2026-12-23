@@ -167,9 +167,7 @@ export function audio() {
   meng = ac.createGain(); meng.connect(ac.destination);
   uit = ac.createDynamicsCompressor(); uit.threshold.value = -16; uit.ratio.value = 3.5; uit.connect(meng);
   wereld = ac.createGain(); wereld.connect(uit);           // alles behalve de verteller: wijkt als de telefoon gaat
-  const galm = ac.createConvolver(); galm.buffer = impuls(bron.galm);
-  galmIn = ac.createGain(); const gg = ac.createGain(); gg.gain.value = .5;
-  galmIn.connect(galm).connect(gg).connect(uit);
+  galmIn = ac.createGain(); galmNu = null; ruimte("zaal", 0);
   wereldGalm = ac.createGain(); wereldGalm.connect(galmIn);
   // de ruimte is nooit helemaal stil: bruine ruis, ver weg
   const n = ac.sampleRate * 4, b = ac.createBuffer(2, n, ac.sampleRate);
@@ -177,6 +175,19 @@ export function audio() {
   const s = ac.createBufferSource(); s.buffer = b; s.loop = true;
   const lp = ac.createBiquadFilter(); lp.type = "lowpass"; lp.frequency.value = 380;
   ruis = ac.createGain(); ruis.gain.value = bron.ruis; s.connect(lp).connect(ruis).connect(uit); s.start();
+}
+// in welke ruimte sta je? De galm vloeit over van de ene naar de andere. Een getal van 0 tot 1: van de grote zaal naar de droge echokamer
+const RUIMTES = { zaal: [null, .5], echokamer: [.32, .42], leeg: [5.5, .8], archief: [4.2, .55] };
+let galmNu = null;
+export function ruimte(naam = "zaal", sec = 1.5) {
+  if (!ac || galmNu?.naam === naam) return;
+  let [duur, sterk] = RUIMTES[naam] || RUIMTES.zaal; duur ??= bron.galm;
+  if (typeof naam === "number") { duur = bron.galm * Math.pow(RUIMTES.echokamer[0] / bron.galm, naam); sterk = .5 + (RUIMTES.echokamer[1] - .5) * naam; }
+  const c = ac.createConvolver(), g = ac.createGain(), t = ac.currentTime; c.buffer = impuls(duur);
+  galmIn.connect(c).connect(g).connect(uit); g.gain.value = sec ? 0 : sterk;
+  if (sec) g.gain.setTargetAtTime(sterk, t, sec / 3);
+  const oud = galmNu; galmNu = { naam, c, g };
+  if (oud) { oud.g.gain.setTargetAtTime(0, t, sec / 3); setTimeout(() => { try { galmIn.disconnect(oud.c); oud.g.disconnect(); } catch {} }, sec * 1000 + 2500); }
 }
 function impuls(sec) {
   const n = Math.round(ac.sampleRate * sec), b = ac.createBuffer(2, n, ac.sampleRate);

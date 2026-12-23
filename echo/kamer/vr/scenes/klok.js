@@ -36,7 +36,7 @@ export function maakKlok(X, kist) {
   }
   const wijzer = new THREE.Group(); wijzer.add(lijnen([0, -RING * .12, 0, 0, RING * .86, 0], lijnMateriaal(0xffd27a, 5))); klokG.add(wijzer);
   const KL = {
-    fase: null, lopen: false, vliegen: false, stralen: true,
+    fase: null, lopen: false, vliegen: false, stralen: true, brieven: [], stapel: [], vast: [],
     async begin(opt = {}) {
       const m = nieuw(); this.opt = opt;
       X.toonZaal(); stilte(); plaats(V(0, 0, 0), X.C); kijkOmlaag(-.08); U.uBasis.value = .035; X.figurenReset(true);

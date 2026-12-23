@@ -234,7 +234,7 @@ def kandidaten() -> dict[str, list[dict]]:
 
 
 # ── knippen: zoals zinnen._knip_zin, maar we onthouden waar elk woord valt (voor de afmaker) ────────────
-def knip_met_woorden(k: dict, wat: str, voorkeur: str = "deepinfra") -> dict | None:
+def knip_met_woorden(k: dict, wat: str, voorkeur: str = "deepinfra", ruim: float = 7) -> dict | None:
     t = k["t"]
     sid = zinnen.sleutel(t["fragment"], wat)
     mp3, meta = knip.CLIPS / f"{sid}.mp3", knip.CLIPS / f"{sid}.json"
@@ -251,7 +251,7 @@ def knip_met_woorden(k: dict, wat: str, voorkeur: str = "deepinfra") -> dict | N
     zaal = debatdirect.zaal(begin, t.get("titel", ""))
     if not zaal:
         return None
-    lengte, marge = len(wat.split()) / zinnen.PER_S, min(onz, 7)
+    lengte, marge = len(wat.split()) / zinnen.PER_S, min(onz, ruim)
     a, b = sch - marge - 1, sch + lengte + marge + 1
     res = None
     with tempfile.TemporaryDirectory(prefix="spel_") as tmp:
@@ -288,7 +288,7 @@ def knip_met_woorden(k: dict, wat: str, voorkeur: str = "deepinfra") -> dict | N
         if r < .7:
             mp3.unlink(missing_ok=True)
             if voorkeur == "deepinfra":
-                return knip_met_woorden(k, wat, "eleven")
+                return knip_met_woorden(k, wat, "eleven", ruim)
             res = {"ok": False, "controle": round(r, 2), "terug": terug}
     res = res or {"ok": False}
     knip.CLIPS.mkdir(parents=True, exist_ok=True)

@@ -5,6 +5,9 @@ import {
 } from "/kamer/vr/kern.js";
 import * as kern from "/kamer/vr/kern.js";
 import { oordeel, dekking } from "/kamer/vr/match.js";
+import * as spoor from "/kamer/vr/spoor.js";
+import { maakEcho } from "/kamer/vr/echo.js";
+import { koorzin } from "/kamer/vr/regie.js";
 
 export function maakOntwijk(X, kist) {
   const {
@@ -68,9 +71,11 @@ export function maakOntwijk(X, kist) {
     ctx.globalAlpha = 1; tex.needsUpdate = true;
   })();
 
+  const E = maakEcho(X), V3 = () => kern.LAB && X.carriere();
   const O = {
     fase: null, proj: [], wacht: [], t0: 0, volgende: 0, geraakt: 0, ontweken: [], zetten: {}, laatsteZet: [], zetels: 76,
     lopen: true, vliegen: false, stralen: true,
+    mijnV: [], mijnT: 0,
     // opt.fase: 'andersom' (meteen jij als Kamerlid die vragen afvuurt) | 'vragen' (alleen de vragenregen, dan klaar) · opt.duur (s)
     async begin(opt = {}) {
       const m = nieuw(); this.opt = opt;
@@ -80,7 +85,7 @@ export function maakOntwijk(X, kist) {
       for (const [i, c] of collega.entries()) { c.g.position.set(2.6 + i * 1.3, .95, 1.0); c.g.lookAt(0, .95, -3); c.g.visible = true; c.m.material.opacity = .18; }
       Object.assign(this, { fase: "intro", proj: [], wacht: [], geraakt: 0, ontweken: [], zetten: {}, laatsteZet: [], schoten: 0, doel: null, kleur: true });
       this.zetMuur(null);
-
+      this.mijnV = V3() && opt.val ? schud(spoor.vragen()).slice(0, 4) : []; this.mijnT = 13;       // wat jij als Kamerlid vroeg, vraag je nu aan jezelf
       this.vragen = schud(groep("vraag")); this.vi = 0;
       for (const id of this.vragen.slice(0, 6)) laad(id).catch(() => {});
       for (const z of ZETTEN) for (const id of groep(z.id).slice(0, 3)) laad(id).catch(() => {});
@@ -115,7 +120,7 @@ export function maakOntwijk(X, kist) {
       id ||= this.vragen[this.vi++ % this.vragen.length];
       const f = terug?.fig || fig || kies(X.figuren.filter(f => f.z.pos.z < -1.5 && !this.proj.some(p => p.fig === f)));
       const van = f.z.pos.clone().add(V(0, .25, 0)), m = mijn();
-      const buf = await laad(id).catch(() => null); if (!buf || m !== mijn() || this.fase !== "vragen") return;
+      const buf = id.buf || await laad(id).catch(() => null); if (!buf || m !== mijn() || this.fase !== "vragen") return;
       f.m.material.opacity = .85; f.m.material.color.set(0xffe0a0);
       const tempo = THREE.MathUtils.lerp(1, .62, Math.min(1, (klok() - this.t0) / 75)) * (terug ? .6 : 1) * sneller;
       const duur = THREE.MathUtils.clamp(buf.duration + .5, 2.3, 5.5) * tempo;
@@ -206,6 +211,12 @@ export function maakOntwijk(X, kist) {
       const D = this.opt?.duur || 100, kort = !!this.opt?.duur;
       if (nu > this.volgende && (!kort || verstreken < D - 4) && this.proj.filter(p => p.stand !== "weg").length < tegelijk) {
         this.volgende = nu + THREE.MathUtils.lerp(5, 2.2, Math.min(1, verstreken / 60)); this.lanceer();
+      }
+      // jij, vanaf de plek waar je toen stond: vooraan in de zaal, recht tegenover jezelf
+      if (this.mijnV.length && verstreken > this.mijnT && verstreken < D - 6) {
+        this.mijnT = verstreken + 13;
+        const voor = X.figuren.filter(f => f.z.pos.z < -2.5).sort((a, b) => Math.hypot(a.z.pos.x, a.z.pos.z + 3) - Math.hypot(b.z.pos.x, b.z.pos.z + 3))[Math.floor(Math.random() * 3)];
+        kern.meet("spel", { wat: "eigen_vraag" }); this.lanceer(this.mijnV.shift(), null, voor);
       }
       if (nu > this.salvo && verstreken < D - 5) {
         this.salvo = nu + (this.opt?.val ? Math.max(4, 11 - verstreken / 8) : 11);
@@ -300,6 +311,7 @@ export function maakOntwijk(X, kist) {
       const eigen = oor.aan && kern.staart(THREE.MathUtils.clamp(sec + .5, 1, 7));
       if (eigen) this.schot.v = speel(eigen, van, { soort: "schot", gain: 1, nat: .5, ref: 1.5 });
       else if (this.kaartje?.id) klinkt(this.kaartje.id, van, { soort: "schot", gain: 1.1 }).then(r => { if (r && this.schot) this.schot.v = r.v; });
+      if (eigen && V3()) spoor.onthoud("vraag", { eigen, tekst: this.kaartje?.tekst || "", scene: "vragen" });
       this.schot.duur = eigen ? Math.max(1.4, eigen.duration * .8) : 2.2;
       klank(van, "tik", 1.2); tril(null, .5, 40);
       const moe = this.schoten >= 7;
@@ -331,8 +343,42 @@ export function maakOntwijk(X, kist) {
       if (nu - this.t2 > (this.opt?.andersomDuur || 120) && !this.schot) this.eigenAntwoorden();
     },
     // de val (Algemene Politieke Beschouwingen): alle vragen tegelijk, de hamer, en de zaal valt om. Daarna: stil
+    // versie 3: eerst weet niemand meer waar het over gaat. Dan alles tegelijk, met jouw eigen vragen ertussen; daaruit komt jouw zin,
+    // die wegslijt tot één toon. De hamer. En dan vallen ze om zonder dat je iets hoort
+    async val3() {
+      this.fase = "val"; const m = mijn(), geldig = () => m === mijn(); lessen.m.visible = false; muur.material.opacity = 0; await oor.stop();
+      kern.sfeer(null); stilte(); await spoor.zorg(X.pakket()); const G = await spoor.slijtage(); await wacht(900); if (!geldig()) return;
+      await koorzin(X, "kwijt", geldig, { pos: V(-3.5, 1.6, -5.5), nat: .3 }); await wacht(500); if (!geldig()) return;
+      const eigen = spoor.vragen().map(x => x.buf), ids = schud(groep("vraag")).slice(0, 13), vol = [...ids];
+      eigen.forEach((b, i) => vol.splice(3 + i * 3, 0, b)); eigen.slice(0, 3).forEach(b => vol.push(b));
+      vol.forEach((x, i) => setTimeout(() => {
+        if (!geldig()) return; const f = kies(X.figuren), pos = f.z.pos.clone().add(V(0, .6, 0)); f.m.material.opacity = .95;
+        if (typeof x === "string") klinkt(x, pos, { gain: .7 + i * .025, nat: .45, puls: 1.6 }); else { speel(x, pos, { soort: "spel", gain: 1, nat: .35, ref: 2.2 }); puls(pos, 1.8); }
+      }, i * 170));
+      for (const c of controllers) tril(c, .6, 3200);
+      await wacht(vol.length * 170 + 500); if (!geldig()) return;
+      const demp = (g, tc) => { for (const v of kern.actief) if (v.soort === "spel") v.g.gain.setTargetAtTime(v.basis * g, kern.ac.currentTime, tc); };
+      if (G) {
+        demp(.35, .6); for (const [i, f] of E.kies(12).entries()) speel(G[2 + i % 3], f.z.pos, { soort: "koor", gain: .5, nat: .4, ref: 2.4, over: i * .12 });
+        await wacht(Math.min(G[0].duration, 4) * 700 + 700); if (!geldig()) return;
+        demp(0, .5); E.toon(G, 1); await wacht(Math.min(G[5].duration, 5) * 1000 * .75); if (!geldig()) return;
+      }
+      const vz = X.zetels.find(z => z.soort === "voorzitter" && Math.abs(z.pos.x) < .1)?.pos || V(0, 1.5, 2);
+      kern.effect("hamer", vz, 1.5); puls(vz, 4); await wacht(260); if (!geldig()) return;
+      stilte(); await wacht(900); if (!geldig()) return;
+      const niets = E.niets(4.6, geldig);                          // ook de ruis gaat uit: hier is niets meer
+      const rij = [...X.figuren].sort((a, b) => a.z.pos.z - b.z.pos.z);
+      for (let k = 0; k <= 60; k++) {
+        if (!geldig()) return;
+        rij.forEach((f, i) => { const g = THREE.MathUtils.clamp(k / 60 * 1.6 - i / rij.length * .6, 0, 1); f.g.rotation.x = -g * g * 1.4; f.m.material.opacity = .5 * (1 - g); });
+        U.uBasis.value = .03 * (1 - k / 60); await wacht(60);
+      }
+      await niets; if (!geldig()) return;
+      this.fase = "klaar"; X.figurenReset(false); kern.meet("spel", { wat: "val" }); X.einde(this);
+    },
     async val() {
       if (this.fase === "val") return;
+      if (V3()) return this.val3();
       this.fase = "val"; const m = mijn(); lessen.m.visible = false; muur.material.opacity = 0; await oor.stop();
       const ids = schud(groep("vraag")).slice(0, 16), h = hoofd();
       ids.forEach((id, i) => setTimeout(() => { if (m !== mijn()) return; const f = kies(X.figuren); f.m.material.opacity = .95; klinkt(id, f.z.pos.clone().add(V(0, .6, 0)), { gain: .75 + i * .03, nat: .45, puls: 1.6 }); }, i * 170));

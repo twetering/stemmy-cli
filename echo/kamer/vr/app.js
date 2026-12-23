@@ -10,7 +10,7 @@
 import {
   $, wacht, schud, V, scene, U, puls, kijkNaar, actief, audio, laad, speel, stilte, klank, Paneel, rij, menu,
   toonMenu, verbergMenu, hintTekst, toonHints, naamStijl, verbergNamen, groot, kaart, invoer, kijkOmlaag, bril,
-  uitBril, stem, micAan, micAlsToegestaan, uitklap, voorJe, stof, stofWeg, lettersKlaar,
+  uitBril, plaats, stem, micAan, micAlsToegestaan, uitklap, voorJe, stof, stofWeg, lettersKlaar,
 } from "/kamer/vr/kern.js";
 import * as kern from "/kamer/vr/kern.js";
 import { maakSpelen } from "/kamer/vr/spelen.js";
@@ -31,13 +31,19 @@ import { intro, G, Spel } from "/kamer/vr/scenes/luisteren.js";
 const slotPaneel = new Paneel(.7, .13, 1024); slotPaneel.rand = false;
 const DEEL = staat.DEEL = {
   pakket: () => staat.pakket, modus: () => staat.modus, bezig: () => staat.bezig, nieuw: () => ++staat.bezig, start: (m, opt) => start(m, opt), bouwMenu: () => bouwMenu(), spreekt: () => !!staat.opname,
-  VT: () => staat.VT, heeft: m => !!MODI[m] && MAG(m), stoppen: () => stoppen(), carriere: () => !!staat.CAR?.aan,
+  VT: () => staat.VT, heeft: m => !!MODI[m] && MAG(m), obj: m => MODI[m], stoppen: () => stoppen(), carriere: () => !!staat.CAR?.aan,
   // tussen twee scènes: alles uit, het donker in (de telefoon gaat zo)
   donker() {
     if (staat.modus) MODI[staat.modus].stop?.();
     ++staat.bezig; stilte(); stofWeg(); verbergMenu(); verbergNamen(); slotPaneel.m.visible = false; intro.m.visible = false;
     zaal.visible = false; U.uBasis.value = 0; for (const f of figuren) f.g.visible = false;
     lessenaar.m.visible = false; knop.visible = false; lamp.visible = false; kaart.material.opacity = 0; groot.material.opacity = 0;
+  },
+  // versie 3: tussen twee scènes is het donker, maar je blijft in de zaal. Hoe voller je loopbaan, hoe voller de bankjes (vol: 0..1)
+  wissel(vol = 0, x = 0, z = 0) {
+    DEEL.donker(); staat.modus = null; invoer.lopen = invoer.vliegen = false; invoer.mikpunt = null;
+    zaal.visible = true; figurenReset(false); plaats(V(x, 0, z), C);
+    [...figuren].sort((a, b) => a.fase - b.fase).slice(0, Math.round(vol * figuren.length)).forEach(f => { f.g.visible = true; f.m.material.opacity = .08; });
   },
   zetels, figuren, figurenReset, zetelVan, lrKleur, normT, lijkt, wijsStraal, GEEST_VORM, C, KATHEDER,
   toonZaal() { zaal.visible = true; knop.visible = false; lamp.visible = false; lessenaar.m.visible = false; monitor.material.opacity = 0; intro.m.visible = false; },
@@ -67,17 +73,20 @@ import("/kamer/vr/aanschuif.js").then(x => { MODI.talkshow = x.maakAanschuiven(D
 // speeltuin: ÉÉN ZIN, de proef van het hart van versie 3 (scenes/hart.js); weg = de tegel verdwijnt
 import("/kamer/vr/scenes/hart.js").then(x => { MODI.hart = x.maakHart(DEEL); window.ek && (window.ek.HART = MODI.hart); })
   .catch(() => document.querySelector('[data-modus="hart"]')?.remove());
+// speeltuin: VOORLEZEN, de minister leest voor wat er voor hem geschreven is (scenes/voorlezen.js)
+import("/kamer/vr/scenes/voorlezen.js").then(x => { MODI.voorlezen = x.maakVoorlezen(DEEL); window.ek && (window.ek.VL = MODI.voorlezen); })
+  .catch(() => document.querySelector('[data-modus="voorlezen"]')?.remove());
 // DE RODE DRAAD (de voorlichter die belt, je binnenstem) staat los; weg = alles zoals het was
 // speeltuin: de CARRIÈRE (carriere.js), het verhaal van begin tot eind; zonder dat bestand alleen vrij spel
 import("/kamer/vr/carriere.js").then(x => { staat.CAR = x.maakCarriere(DEEL); window.ek && (window.ek.CAR = staat.CAR); document.body.classList.add("carr"); toonStart(); })
   .catch(() => document.body.classList.add("vrij"));
 import("/kamer/vr/verteller.js").then(x => { staat.VT = x.maakVerteller(DEEL); staat.VT.lobby(); window.ek && (window.ek.VT = staat.VT); }).catch(() => {});
-const NAMEN = { gehoor: "LUISTEREN", katheder: "SPREKEN", archief: "HERBELEVEN", ontwijk: "ONTWIJKEN", aanzet: "AANZETTEN", zomer: "NA DE ZOMER", klok: "UITSTELLEN", scoren: "SCOREN", talkshow: "AANSCHUIVEN", hart: "ÉÉN ZIN" };
+const NAMEN = { gehoor: "LUISTEREN", katheder: "SPREKEN", archief: "HERBELEVEN", ontwijk: "ONTWIJKEN", aanzet: "AANZETTEN", zomer: "NA DE ZOMER", klok: "UITSTELLEN", scoren: "SCOREN", talkshow: "AANSCHUIVEN", hart: "ÉÉN ZIN", voorlezen: "VOORLEZEN" };
 function bouwMenu() {
-  if (!staat.modus) return;
+  if (!staat.modus && !staat.CAR?.aan) return;
   if (staat.CAR?.aan) return menu.zet([{ tekst: "ECHOKAMER", grootte: 26, gewicht: 200, spatie: 18, na: 0 }], rij(staat.CAR.menuRij(), 200, 96));
   const m = MODI[staat.modus], k = [];
-  const rijen = kern.LAB ? [["gehoor", "katheder", "ontwijk", "archief"], ["aanzet", "scoren", "klok", "talkshow"]] : [["gehoor", "katheder"], ["ontwijk", "archief"]];
+  const rijen = kern.LAB ? [["gehoor", "katheder", "ontwijk", "archief"], ["aanzet", "scoren", "klok", "talkshow", "voorlezen"]] : [["gehoor", "katheder"], ["ontwijk", "archief"]];
   rijen.forEach((r, i) => k.push(...rij(r.filter(x => MODI[x]).map(x => ({ tekst: NAMEN[x], gekozen: staat.modus === x, actie: () => start(x) })), 118 + i * 84, 74)));
   if (m.menuRij) k.push(...rij(m.menuRij(), 300, 76));
   const r2 = m.menuRij2?.(); if (r2) k.push(...rij(r2, 386, 76));
@@ -99,8 +108,8 @@ staat.bouwMenu = bouwMenu;
 invoer.menu = () => { bouwMenu(); toonMenu(); };
 invoer.kies = (ray, c) => MODI[staat.modus]?.klik?.(ray, c);
 invoer.stok = pos => { audio(); klank(pos, "tik"); puls(pos, staat.modus === "gehoor" ? 1.6 : 1.2); };
-invoer.spreek = aan => (aan && !staat.opname && staat.modus !== "zomer" && kern.porMic()) ? null : MODI[staat.modus]?.spreek ? MODI[staat.modus].spreek(aan) : aan ? startSpreken(false) : (staat.opname && !staat.opname.knop && stopSpreken());
-invoer.tik = (nu, dt) => { if (staat.CAR?.gepauzeerd) return; MODI[staat.modus]?.tik?.(nu, dt); lampTik(); if (staat.modus) staat.VT?.tik(nu); };
+invoer.spreek = aan => !staat.modus ? null : (aan && !staat.opname && staat.modus !== "zomer" && kern.porMic()) ? null : MODI[staat.modus]?.spreek ? MODI[staat.modus].spreek(aan) : aan ? startSpreken(false) : (staat.opname && !staat.opname.knop && stopSpreken());
+invoer.tik = (nu, dt) => { if (staat.CAR?.gepauzeerd) return; MODI[staat.modus]?.tik?.(nu, dt); staat.CAR?.tik?.(nu); lampTik(); if (staat.modus) staat.VT?.tik(nu); };
 invoer.terug = () => stoppen();
 // alleen bij de controllers, en ze verdwijnen vanzelf: zo doen Quest-spellen het ook
 const HINTS = staat.HINTS = {
@@ -113,6 +122,7 @@ const HINTS = staat.HINTS = {
   zomer: { left: [["knijp", "houd je vast"], ["mond", "roep om hulp"]], right: [["knijp", "houd je vast"], ["omhoog", "trek je op"]] },
   talkshow: { left: [["mond", "antwoord, of zwijg"]], right: [["B", "menu"]] },
   klok: { left: [["mond", "stel het uit"]], right: [["trigger", "zonder microfoon"], ["B", "menu"]] },
+  voorlezen: { left: [["mond", "lees voor"]], right: [["B", "menu"]] },
   hart: { left: [["mond", "geef antwoord"]], right: [["B", "menu"]] },
   scoren: { left: [["mond", "zeg het na, naar de tribune"]], right: [["trigger", "zonder microfoon"], ["B", "menu"]] },
 };
@@ -132,7 +142,7 @@ async function start(m, opt = {}) {
   startOpt = opt;
   meetEinde(staat.modus === m ? "opnieuw" : "wissel");
   meetModus.m = m; meetModus.t = performance.now(); kern.meetStand.modus = m; kern.meetStand.meters = 0;
-  const SFEER = { katheder: ["zaal", .16], archief: ["dwalen", .12], gehoor: ["zaal", .09], ontwijk: ["spanning", .09], aanzet: ["zaal", .14], zomer: [null], klok: ["spanning", .06], scoren: ["zaal", .06], talkshow: ["zaal", .1] };
+  const SFEER = { katheder: ["zaal", .16], archief: ["dwalen", .12], gehoor: ["zaal", .09], ontwijk: ["spanning", .09], aanzet: ["zaal", .14], zomer: [null], klok: ["spanning", .06], scoren: ["zaal", .06], talkshow: ["zaal", .1], voorlezen: ["zaal", .1] };
   queueMicrotask(() => kern.sfeer(...(SFEER[m] || [null])));
   kern.meet("modus_start", { modus: m });
   audio();
@@ -158,7 +168,7 @@ async function start(m, opt = {}) {
   }
   await MODI[m].begin(opt);
 }
-const MET_MIC = new Set(["katheder", "speechen", "ontwijk", "aanzet", "zomer", "scoren", "talkshow", "hart"]);
+const MET_MIC = new Set(["katheder", "speechen", "ontwijk", "aanzet", "zomer", "scoren", "talkshow", "hart", "voorlezen"]);
 // vrij spel: wat op zichzelf staat heeft een eigen tegel; die wijst naar een ruimte met opties
 const TEGELS = {
   gehoor: () => ["gehoor", { direct: "zoek" }],

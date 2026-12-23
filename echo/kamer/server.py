@@ -318,6 +318,7 @@ VLAG = knip.DATA / "vlag.json"              # zie vlag.py: woordparen, zinnen va
 TUSSEN = knip.DATA / "tussen.json"          # zie tussen.py: wat de voorzitter zegt als je afdwaalt
 GEVOEL = knip.DATA / "vr_gevoel.json"      # zie vr_gevoel.py: hoe iets gezegd is, per uitspraak
 SPEL = knip.DATA / "spel.json"              # zie spel.py: de drie spelen (ontwijken, de aanzet, na de zomer) en partijwoorden
+KOOR = knip.DATA / "koor" / "koor.json"     # zie koor.py: Kamerleden over de Kamer zelf, en zinnen uit dezelfde mal (geknipt op de Mac)
 POLEN = ["kwaad", "grof", "spot", "grappig", "geraakt", "plechtig", "ontwijkend", "stellig"]
 TAFEL = HERE.parent / "tafel"                # De Tafel: de podcast-versie (pakket en clips gebouwd op de Mac)
 
@@ -332,7 +333,7 @@ def vr_pakket() -> bytes:
     with _pakket_lock:
         if not vp.BASIS.exists() or time.time() - vp.BASIS.stat().st_mtime > 3600:
             vp.basis()
-        bronnen = [vp.BASIS, vp.RUIMTE, GEVOEL, HERE / "probeer.txt", ZINNEN, VLAG, TUSSEN, SPEL]
+        bronnen = [vp.BASIS, vp.RUIMTE, GEVOEL, HERE / "probeer.txt", ZINNEN, VLAG, TUSSEN, SPEL, KOOR]
         t = max(p.stat().st_mtime for p in bronnen if p.exists())
         if _pakket["data"] and t <= _pakket["t"] and len(_voorzitter) == len(VOORZITTER):
             return _pakket["data"]
@@ -374,6 +375,8 @@ def vr_pakket() -> bytes:
         if spel:          # alleen wat de spelen nodig hebben; deze clips zijn geen sterren in het archief
             houd = ("zin", "tekst", "spreker", "partij", "wie", "titel", "moment", "link", "duur", "groep", "aanzet", "vanaf",
                     "formule", "niveau", "woord", "maanden", "label", "w0", "w1", "soort")
+            koor = json.loads(KOOR.read_text()) if KOOR.exists() else {"items": {}, "groepen": {}}
+            spel["items"] = {**spel["items"], **koor["items"]}; spel["groepen"] = {**spel["groepen"], **koor["groepen"]}
             spel = dict(items={i: {k: v for k, v in it.items() if k in houd} for i, it in spel["items"].items()},
                         groepen=spel["groepen"], aanzetten=spel["aanzetten"], school=spel["school"])
         _pakket.update(t=t, data=json.dumps(dict(versie=int(t), voorbeelden=voorbeelden, voorzitter=vz,
@@ -761,6 +764,8 @@ class H(BaseHTTPRequestHandler):
             return self._send(404, {})
         if p.startswith("/kamer/clip/"):
             k = re.sub(r"[^0-9a-f]", "", p.rsplit("/", 1)[1])
+            if (KOOR.parent / f"{k}.mp3").exists():
+                return self._send(200, (KOOR.parent / f"{k}.mp3").read_bytes(), "audio/mpeg", {"Cache-Control": "max-age=31536000"})
             mp3 = knip.CLIPS / f"{k}.mp3"
             if not mp3.exists():
                 f = _jobs.get(k)

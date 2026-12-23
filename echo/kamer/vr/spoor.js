@@ -19,6 +19,21 @@ export const wis = () => { lijst = []; gesleten = null; };
 export const alles = soort => lijst.filter(x => !soort || x.soort === soort);
 export const zin = () => lijst.findLast(x => x.soort === "zin") || null;
 export const vragen = () => alles("vraag");
+export const zorg = async pakket => zin() || await leen(pakket);        // er ís altijd een zin: de jouwe, of een geleende
+// zoals hij op je blad staat (over deze vraag praten mensen soms lang)
+export function zinTekst(n = 14) {
+  const w = (zin()?.tekst || "").replace(/\s+/g, " ").trim().split(" ").filter(Boolean);
+  return w.length > n ? w.slice(0, n).join(" ") + "…" : w.join(" ");
+}
+// de laatste woorden, los van waar het over ging: precies genoeg om bij te juichen
+export function flard() {
+  const z = zin(); if (!z) return null;
+  const w = z.tekst.replace(/[^\p{L}\p{N}' -]+/gu, " ").trim().split(/\s+/).filter(Boolean), n = w.length >= 6 ? 3 : w.length >= 3 ? 2 : w.length;
+  const deel = w.length ? Math.min(1, n / w.length + .06) : .4, sr = z.buf.sampleRate, van = Math.floor(z.buf.length * (1 - deel)), lang = z.buf.length - van;
+  const buf = kern.ac.createBuffer(1, lang, sr), d = buf.getChannelData(0); d.set(z.buf.getChannelData(0).subarray(van));
+  for (let i = 0; i < Math.min(lang, sr * .03); i++) d[i] *= i / (sr * .03);
+  return { tekst: w.slice(-n).join(" "), buf };
+}
 
 // bewaar wat je zei; geeft null als er geen stem in zat
 export function onthoud(soort, { eigen, tekst = "", scene = null, geleend = null }) {

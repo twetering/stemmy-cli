@@ -6,9 +6,11 @@ import {
 } from "/kamer/vr/kern.js";
 import * as kern from "/kamer/vr/kern.js";
 import { normT, lijkt, oordeel, dekking } from "/kamer/vr/match.js";
+import * as spoor from "/kamer/vr/spoor.js";
+import { maakEcho } from "/kamer/vr/echo.js";
 import { staat, stemmen, STRENG, isWoord, _p } from "/kamer/vr/staat.js";
 import {
-  MIDDEN, C, zaal, knop, lamp, VOORZITTER, KATHEDER, zetelVan, slijt, zetels,
+  MIDDEN, C, zaal, knop, lamp, VOORZITTER, KATHEDER, zetelVan, slijt, zetels, figuren, figurenReset,
 } from "/kamer/vr/zaal.js";
 
 // ═════════════════════════════════════════════════════════════════════
@@ -42,6 +44,7 @@ function zeg(tekst, klein = "", altijd = false) {
 }
 // alleen als er echt iets mis is (geen microfoon, offline): één woord van stof, klein, voor je
 const melding = t => stof(t, voorJe(3.2, .2), { hoogte: .16, duur: 2.2 });
+const E = maakEcho({ figuren });
 const K = {
   // opt.stand: 'woorden' | 'zinnen' | 'speech' (vrij spel) · opt.speech: meteen die speech (carrière) · opt.oefen: de oefenreeks (carrière)
   async begin(opt = {}) {
@@ -72,7 +75,7 @@ const K = {
     };
     const rij = lijst.map(maak).filter(Boolean);
     for (const v of schud(staat.pakket.voorbeelden.filter(v => v.stemmen.length >= 2 && !rij.some(o => o.v === v)))) { if (rij.length >= 8) break; rij.push(maak({ woord: v.woord })); }
-    const MAX = Math.min(rij.length, 10), blad = rij.splice(0, 4), t0 = klok();
+    const MAX = Math.min(rij.length, kern.LAB && staat.CAR?.aan ? 7 : 10), blad = rij.splice(0, 4), t0 = klok();
     let gedaan = 0, laatst = klok(), gezien = 0, einde; const af = new Promise(k => (einde = k));
     const teken = () => {
       lessenaar.zet([], blad.map((o, i) => o && { tekst: o.tekst, italic: true, grootte: o.tekst.length > 18 ? 36 : 46, x: 40 + (i % 2) * 482, y: 100 + Math.floor(i / 2) * 200, w: 462, h: 180, vol: true, actie: () => raak(i, "tik") }).filter(Boolean));
@@ -207,7 +210,7 @@ const K = {
     if (r.modus === "ketting") return this.ketting(r);
     this.koor(r.woord, null, "", r.stemmen);
   },
-  stop() { this.speechStop(); this.oefenRun = (this.oefenRun || 0) + 1; this.oefenBezig = false; stilte(); lessenaar.m.visible = false; knop.visible = false; lamp.visible = false; monitor.material.opacity = 0; },
+  stop() { E.leeg(); this.speechStop(); this.oefenRun = (this.oefenRun || 0) + 1; this.oefenBezig = false; stilte(); lessenaar.m.visible = false; knop.visible = false; lamp.visible = false; monitor.material.opacity = 0; },
 
   // ── SPEECH: traag, regel voor regel van de katheder. Na elke regel geeft de zaal je eigen stem terug,
   //    en waar je zegt wat de Kamer eerder zei, antwoorden één of twee Kamerleden vanaf hun zetel.
@@ -222,16 +225,18 @@ const K = {
   },
   async speech(i) {
     audio(); this.speechStop(); stilte(); const mijn = ++staat.bezig;
-    if (!kanSpreken() && !(await micAan())) { melding(navigator.onLine ? "geen microfoon" : "offline"); return; }
-    const S = this.sp = bereidSpeech(SPEECHES[i]);
-    Object.assign(S, { mijn, i: -1, r: null, aan: false, echo: 0, af: 0, vzT: -99, laatst: [], t0: 0 });
+    const auto = i === "zin" && !kanSpreken();       // versie 3, zonder microfoon: de speech loopt vanzelf, met een geleende zin
+    if (!auto && !kanSpreken() && !(await micAan())) { melding(navigator.onLine ? "geen microfoon" : "offline"); return; }
+    if (i === "zin") { await spoor.zorg(staat.pakket); spoor.slijtage(); if (mijn !== staat.bezig) return; }
+    const S = this.sp = bereidSpeech(i === "zin" ? MET_ZIN : SPEECHES[i]);
+    Object.assign(S, { auto, mijn, i: -1, r: null, aan: false, echo: 0, af: 0, vzT: -99, laatst: [], t0: 0 });
     for (const r of S.regels) if (r.e) for (const id of [r.e.a, r.e.b]) if (id) laad(id).catch(() => {});
     lessenaar.zet([], [{ tekst: "◼ stoppen", x: 362, y: 560, w: 300, h: 76, grootte: 26, dim: true, actie: () => { this.speechStop(); this.lees(); } }]);
     tekenBlad(S); blad.visible = true;
     await wacht(500);
     await vzZeg("woord", mijn);
     if (mijn !== staat.bezig) return;
-    const ok = await begSpreken({ opDeel: t => this.volg(t) });
+    const ok = auto || await begSpreken({ opDeel: t => this.volg(t) });
     if (!ok || mijn !== staat.bezig) { stil(); return; }
     S.aan = true; S.t0 = klok();
     this.regel(0);
@@ -256,13 +261,16 @@ const K = {
     if (S.raak.size !== voor) tekenBlad(S);
   },
   tik(nu, dt) {
+    E.tik(nu);
     const S = this.sp; if (!S) return;
     zaalTik(nu, dt);
     if (!S.aan || !S.r || S.klaar) return;
     const r = S.r, n = r.toks.length, raak = S.raak.size;
+    if (S.auto) { if (nu - S.t > 1.2 + n * .34) this.klaar(nu); return; }
     const praat = micNiveau() > .32 && nu - S.t > .6;
     if (praat) { S.stem = nu; S.spraak += dt; S.begin ||= nu; }
     const stil = nu - (S.stem || nu);
+    if (r.mijn) { if (S.spraak > .7 && stil > .9 || nu - S.t > 12) this.klaar(nu); return; }      // je eigen zin mag je zeggen zoals je wilt
     const genoeg = raak >= Math.max(1, Math.ceil(n * .6)) && (raak === n || S.raak.has(n - 1) || S.raak.has(n - 2));
     const gesproken = S.spraak >= Math.max(.45, n * .2), anders = S.nieuw >= 8 && raak === 0;
     if (S.stem && genoeg && stil > .35) return this.herkend(nu);
@@ -316,10 +324,18 @@ const K = {
     tekenBlad(S);
     const eigen = kern.staart(THREE.MathUtils.clamp(nu - (S.begin || nu) + .35, .6, 4.5));
     if (r.e) S.echo++;
-    await galm(r, eigen, mijn);
+    await (r.mijn ? this.zinEcho(mijn) : galm(r, eigen, mijn));
     if (mijn !== staat.bezig || this.sp !== S || !S.aan) return;
     await wacht(S.regels[S.i + 1]?.pauze ? 1300 : 250);       // een tactische pauze, waar het script die vraagt
     if (mijn === staat.bezig && this.sp === S) this.regel(S.i + 1);
+  },
+  // het hoogtepunt: de zaal neemt jouw zin over, zetel voor zetel, tot ze alle 150 van jou zijn (echo.js)
+  async zinEcho(mijn) {
+    const G = await spoor.slijtage(); if (!G || mijn !== staat.bezig) return;
+    const geldig = () => mijn === staat.bezig;
+    figurenReset(false); E.leeg(); blad.visible = false; kern.meet("spel", { wat: "zin_speech" });
+    await E.heen(G, geldig, { toon: false }); if (!geldig()) return;
+    await wacht(1400); if (geldig() && this.sp) blad.visible = true;
   },
   async speechEinde() {
     const S = this.sp; if (!S?.aan) return;
@@ -435,7 +451,8 @@ Een [gekkenhuis].
 /[Hoe durft u]?
 /[Dank u wel].` },
 ];
-// (lijkt: zie match.js)
+// versie 3: dezelfde maidenspeech, maar aan het eind staat er waarom je hier bent
+const MET_ZIN = { titel: "maidenspeech", tekst: SPEECHES[0].tekst.replace(/\/\[Dank u wel\]\.$/, "/Ik sta hier om één reden.\n{zin}\n/[Dank u wel].") };
 function bereidSpeech(sp) {
   const per = new Map();
   for (const [id, s] of Object.entries(stemmen())) {
@@ -445,6 +462,7 @@ function bereidSpeech(sp) {
   const regels = [];
   for (let regel of sp.tekst.split("\n")) {
     regel = regel.trim(); if (!regel) continue;
+    if (regel === "{zin}") { const t = spoor.zinTekst() || "Waarom?"; regels.push({ delen: [{ t, goud: true }], pauze: true, zaal: false, e: null, mijn: true, toks: normT(t).split(" ").filter(Boolean) }); continue; }
     const pauze = regel.startsWith("/"); if (pauze) regel = regel.slice(1).trim();
     const m = regel.match(/(\*?)\[([^\]]+)\]/), ids = m ? schud(per.get(normT(m[2])) || []) : [];
     const delen = m ? [{ t: regel.slice(0, m.index) }, { t: m[2], goud: !!ids.length }, { t: regel.slice(m.index + m[0].length) }].filter(d => d.t) : [{ t: regel }];

@@ -259,5 +259,20 @@
     "stem": "beller",
     "wanneer": "na de hamer, in de lege zaal",
     "tekst": "Ik ben het nog even. Ik ruim net je bureau leeg, en toen kwam ik nog iets tegen. Dit zei je, die eerste avond."
+  },
+  "c_gekozen": {
+    "stem": "beller",
+    "wanneer": "Versie 3, de proloog: hij belt voor het eerst, en wacht op je antwoord",
+    "tekst": "Gefeliciteerd. Honderdvijftig zetels, en één daarvan is nu van jou. Ik ben je voorlichter, ik bel je af en toe. Eén vraag nog, voor het persbericht. Waarom wil je dit eigenlijk?"
+  },
+  "c_voorlezen": {
+    "stem": "beller",
+    "wanneer": "Versie 3, na Aanschuiven, vóór Voorlezen",
+    "tekst": "Dat was niet je beste avond. Dat geeft niet. Morgen gewoon de Kamer in. Ik heb een tekst voor je laten maken. Ging heel snel. Je hoeft hem alleen maar voor te lezen."
+  },
+  "c_uitstellen_3": {
+    "stem": "beller",
+    "wanneer": "Versie 3, na Voorlezen, vóór Uitstellen (de klok)",
+    "tekst": "Mooi gesproken. Ik kon hem al bijna meezeggen. Nog even, dan is het zomerreces. Beloof niets meer. Alles wat ze vragen: na de zomer."
   }
 }

@@ -24,7 +24,7 @@ export function maakVerteller(X) {
   let runGehoord = new Set();
   const gehoord = k => stand() === "carriere" ? runGehoord.has(k) : localStorage.getItem(sleutel(k)) === "1";
   const markeer = k => stand() === "carriere" ? runGehoord.add(k) : localStorage.setItem(sleutel(k), "1");
-  const binnenAan = () => stand() !== "vrij" || localStorage.getItem("ek-binnen") === "aan";
+  const binnenAan = () => !kern.LAB && (stand() !== "vrij" || localStorage.getItem("ek-binnen") === "aan");       // versie 3: geen binnenstem meer
   const aan = () => localStorage.getItem("ek-verteller") !== "uit";
   const kleur = () => localStorage.getItem("ek-binnenstem") || "zacht";
   let script = null;
@@ -82,9 +82,9 @@ export function maakVerteller(X) {
       belBuf ||= toon(1.05, 425, s => (Math.sin(2 * Math.PI * 25 * s) > -.2 ? 1 : .35));
       tuutBuf ||= toon(.28, 425, () => 1);
       duik(true, .14); o.licht?.begin();
-      for (let r = 0; r < 2; r++) {
+      for (let r = 0; r < (o.kort ? 1 : 2); r++) {
         speel(belBuf, hoorn().add(V(-.25, -.35, .1)), { soort: "verteller", gain: .5, nat: .05, ref: .8 }); o.licht ? o.licht.rinkel(r) : puls(hoofd(), .35);
-        await wacht(r ? 1700 : 2300); if (!geldig()) return false;
+        await wacht(r || o.kort ? 1700 : 2300); if (!geldig()) return false;
       }
       klank(hoorn(), "knop", .5); await wacht(450);
       for (let i = 0; i < lijst.length; i++) {      // de lijst kan groeien: hij reageert op wat je zei
@@ -92,7 +92,7 @@ export function maakVerteller(X) {
         markeer(k);
         if (!await klinkt(buf, hoorn(), { hoorn: true, gain: 1.3, nat: .02, ref: .6, licht: o.licht }, geldig)) return false;
         const meer = await o.na?.[k]?.(); if (!geldig()) return false;
-        if (meer && script?.[meer]) lijst.push(meer);
+        for (const x of [meer].flat()) if (x && script?.[x]) lijst.push(x);
         await wacht(i < lijst.length - 1 ? 450 : 300); if (!geldig()) return false;
       }
       klank(hoorn(), "knop", .4); await wacht(180);
@@ -196,10 +196,10 @@ export function maakVerteller(X) {
     },
     menuRij: () => [
       { tekst: aan() ? "VOORLICHTER · AAN" : "VOORLICHTER · UIT", grootte: 20, gekozen: aan(), actie: () => { localStorage.setItem("ek-verteller", aan() ? "uit" : "aan"); if (!aan()) V_.stil(); X.bouwMenu(); V_.lobby(); } },
-      { tekst: kleur() === "zacht" ? "BINNEN · ZACHT" : "BINNEN · LAAG", grootte: 20, actie: () => { localStorage.setItem("ek-binnenstem", kleur() === "zacht" ? "laag" : "zacht"); X.bouwMenu(); } },
+      ...(kern.LAB ? [] : [{ tekst: kleur() === "zacht" ? "BINNEN · ZACHT" : "BINNEN · LAAG", grootte: 20, actie: () => { localStorage.setItem("ek-binnenstem", kleur() === "zacht" ? "laag" : "zacht"); X.bouwMenu(); } },
       stand() === "vrij"
         ? { tekst: binnenAan() ? "GEDACHTEN · AAN" : "GEDACHTEN · UIT", grootte: 20, gekozen: binnenAan(), actie: () => { localStorage.setItem("ek-binnen", binnenAan() ? "uit" : "aan"); X.bouwMenu(); } }
-        : { tekst: "REIS OPNIEUW", grootte: 20, actie: () => { V_.opnieuw(); X.bouwMenu(); } }],
+        : { tekst: "REIS OPNIEUW", grootte: 20, actie: () => { V_.opnieuw(); X.bouwMenu(); } }])],
     opnieuw() { for (const k of Object.keys(localStorage)) if (k.startsWith("ek-vt-")) localStorage.removeItem(k); this.lobby(); },
   };
   return V_;
