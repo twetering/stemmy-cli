@@ -8,6 +8,7 @@
 // Los te halen: zonder dit bestand werkt slepen en tikken nog steeds.
 import { THREE, invoer, gyro, bijTik, bijStart, menu, verbergMenu, actiefSpel, loop, renderer, klok } from "/kamer/vr/kern.js";
 import * as kern from "/kamer/vr/kern.js";
+import { knop as spreekknop } from "/kamer/vr/zaal.js";
 
 const STIJL = `
 canvas#zaal { touch-action:none; -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
@@ -17,7 +18,7 @@ canvas#zaal { touch-action:none; -webkit-user-select:none; user-select:none; -we
   border:1px solid rgba(243,236,224,.28); background:rgba(12,10,8,.28); color:rgba(243,236,224,.8); border-radius:50%; padding:0; display:grid; place-items:center; }
 #tel .klein { width:44px; height:44px; font-size:17px; top:calc(12px + env(safe-area-inset-top)); }
 #tel .klein svg { width:20px; height:20px; }
-#hud { bottom:calc(150px + env(safe-area-inset-bottom)); }
+#hud { bottom:calc(42px + env(safe-area-inset-bottom)); width:38vw; letter-spacing:.1em; white-space:normal; }
 #tel .menu { right:calc(66px + env(safe-area-inset-right)); } #tel .terug { right:calc(14px + env(safe-area-inset-right)); }
 #tel .spreek { width:76px; height:76px; right:calc(22px + env(safe-area-inset-right)); bottom:calc(26px + env(safe-area-inset-bottom)); transition:background .15s, transform .15s; }
 #tel .spreek svg { width:26px; height:26px; }
@@ -32,6 +33,7 @@ tel.innerHTML = `<button class="klein menu" aria-label="Menu"><svg viewBox="0 0 
 <button class="spreek" aria-label="Ingedrukt houden om te spreken"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg></button>`;
 document.body.appendChild(tel);
 const $ = s => tel.querySelector(s), knop = $(".spreek"), stok = $(".stok"), dop = $(".stok i");
+for (const d of spreekknop.children) d.visible = false;          // één spreekknop is genoeg: de grote onder je duim
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
 
 $(".menu").addEventListener("click", () => menu.m.visible ? verbergMenu() : invoer.menu());
