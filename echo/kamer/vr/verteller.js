@@ -24,7 +24,7 @@ export function maakVerteller(X) {
   let runGehoord = new Set();
   const gehoord = k => stand() === "carriere" ? runGehoord.has(k) : localStorage.getItem(sleutel(k)) === "1";
   const markeer = k => stand() === "carriere" ? runGehoord.add(k) : localStorage.setItem(sleutel(k), "1");
-  const binnenAan = () => !kern.LAB && (stand() !== "vrij" || localStorage.getItem("ek-binnen") === "aan");       // versie 3: geen binnenstem meer
+  const binnenAan = () => !kern.V3 && (stand() !== "vrij" || localStorage.getItem("ek-binnen") === "aan");       // versie 3: geen binnenstem meer
   const aan = () => localStorage.getItem("ek-verteller") !== "uit";
   const kleur = () => localStorage.getItem("ek-binnenstem") || "zacht";
   let script = null;
@@ -196,7 +196,7 @@ export function maakVerteller(X) {
     },
     menuRij: () => [
       { tekst: aan() ? "VOORLICHTER · AAN" : "VOORLICHTER · UIT", grootte: 20, gekozen: aan(), actie: () => { localStorage.setItem("ek-verteller", aan() ? "uit" : "aan"); if (!aan()) V_.stil(); X.bouwMenu(); V_.lobby(); } },
-      ...(kern.LAB ? [] : [{ tekst: kleur() === "zacht" ? "BINNEN · ZACHT" : "BINNEN · LAAG", grootte: 20, actie: () => { localStorage.setItem("ek-binnenstem", kleur() === "zacht" ? "laag" : "zacht"); X.bouwMenu(); } },
+      ...(kern.V3 ? [] : [{ tekst: kleur() === "zacht" ? "BINNEN · ZACHT" : "BINNEN · LAAG", grootte: 20, actie: () => { localStorage.setItem("ek-binnenstem", kleur() === "zacht" ? "laag" : "zacht"); X.bouwMenu(); } },
       stand() === "vrij"
         ? { tekst: binnenAan() ? "GEDACHTEN · AAN" : "GEDACHTEN · UIT", grootte: 20, gekozen: binnenAan(), actie: () => { localStorage.setItem("ek-binnen", binnenAan() ? "uit" : "aan"); X.bouwMenu(); } }
         : { tekst: "REIS OPNIEUW", grootte: 20, actie: () => { V_.opnieuw(); X.bouwMenu(); } }])],

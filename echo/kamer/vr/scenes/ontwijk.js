@@ -71,7 +71,7 @@ export function maakOntwijk(X, kist) {
     ctx.globalAlpha = 1; tex.needsUpdate = true;
   })();
 
-  const E = maakEcho(X), V3 = () => kern.LAB && X.carriere();
+  const E = maakEcho(X), V3 = () => kern.V3 && X.carriere();
   const O = {
     fase: null, proj: [], wacht: [], t0: 0, volgende: 0, geraakt: 0, ontweken: [], zetten: {}, laatsteZet: [], zetels: 76,
     lopen: true, vliegen: false, stralen: true,

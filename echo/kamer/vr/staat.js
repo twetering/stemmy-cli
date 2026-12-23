@@ -12,7 +12,7 @@ export const staat = {
   ster: null,          // de zwevende ster van je eigen woord in Herbeleven
   DEEL: null, MODI: null, HINTS: null, bouwMenu: null,          // gevuld door app.js
 };
-const STRENG = kern.LAB;      // speeltuin: bij een speech moet je ongeveer zeggen wat er staat (zie K.tik)
+const STRENG = () => kern.LAB || (kern.V3 && !!staat.CAR?.aan);      // speeltuin en de carrière: bij een speech moet je ongeveer zeggen wat er staat (zie K.tik)
     // bezig: rondenummer; een nieuwe actie laat oude lussen afhaken
 const stemmen = () => staat.pakket.stemmen;
 const _p = V(), _q = new THREE.Quaternion(), _f = V(), _u = V();

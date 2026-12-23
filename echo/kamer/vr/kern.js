@@ -615,6 +615,8 @@ export const toets = {}; let kijk = { yaw: 0, pitch: 0 }, sleep = null;
 export const actiefSpel = { aan: false };
 // twee versies van dezelfde code: de publieke Echokamer (/kamer/vr/) en de speeltuin (/kamer/lab/) met alle experimenten
 export const LAB = location.pathname.startsWith("/kamer/lab");
+// versie 3 van de carrière ("Eén zin"): sinds 23 december 2026 ook openbaar. Terug naar de vorige versie: zet hier false
+export const V3 = true;
 export const BASIS = LAB ? "/kamer/lab/" : "/kamer/vr/";
 
 // ── meten (speltest): anoniem, zonder cookies of bewaarde id; je woorden alleen als je daar zelf een vinkje voor zet ──

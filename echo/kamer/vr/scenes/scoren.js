@@ -27,7 +27,7 @@ export function maakScoren(X, kist) {
   const SNIJ = /schand|schaam|bizar|absurd|walg|poppenkast|circus|toneel|theater|klucht|onacceptabel|onzin|ja of nee|stap op|opstappen|aftreden|naar huis|mensen thuis|den haag|elite|leugen|gelogen|lieg|hypocriet|puinhoop|chaos|schande|te gek|belachelijk|ongelooflijk|verraad|corrupt|zat\b|genoeg|nooit|niemand|iedereen/;
   const RONDES = ["verontwaardiging", "klem", "theater", "inhoud", "wijzij", "aanval"];
   const TRIBUNE = V(0, 3.3, 4.1);
-  const V3 = () => kern.LAB && X.carriere();
+  const V3 = () => kern.V3 && X.carriere();
   // versie 3: met elke treffer komt de tribune dichterbij. De plek van iemand op de tribune, waar die nu ook staat
   const doelwit = () => TRIBUNE.clone().add(tribune.g.position), plek = t => t.g.position.clone().add(tribune.g.position);
   const SC = {

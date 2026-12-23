@@ -75,7 +75,7 @@ const K = {
     };
     const rij = lijst.map(maak).filter(Boolean);
     for (const v of schud(staat.pakket.voorbeelden.filter(v => v.stemmen.length >= 2 && !rij.some(o => o.v === v)))) { if (rij.length >= 8) break; rij.push(maak({ woord: v.woord })); }
-    const MAX = Math.min(rij.length, kern.LAB && staat.CAR?.aan ? 7 : 10), blad = rij.splice(0, 4), t0 = klok();
+    const MAX = Math.min(rij.length, kern.V3 && staat.CAR?.aan ? 7 : 10), blad = rij.splice(0, 4), t0 = klok();
     let gedaan = 0, laatst = klok(), gezien = 0, einde; const af = new Promise(k => (einde = k));
     const teken = () => {
       lessenaar.zet([], blad.map((o, i) => o && { tekst: o.tekst, italic: true, grootte: o.tekst.length > 18 ? 36 : 46, x: 40 + (i % 2) * 482, y: 100 + Math.floor(i / 2) * 200, w: 462, h: 180, vol: true, actie: () => raak(i, "tik") }).filter(Boolean));
@@ -277,16 +277,16 @@ const K = {
     // uitgesproken, maar niet (genoeg) wat er staat. Publiek: we laten het gaan, zoals altijd.
     // Speeltuin (STRENG): met een lage drempel moet je wél ongeveer zeggen wat er staat; anders bloost de regel,
     // het oor-ringetje schudt, en na twee keer grijpt de voorzitter in.
-    if (S.stem && gesproken && (STRENG || !anders) && stil > 1.2) {
+    if (S.stem && gesproken && (STRENG() || !anders) && stil > 1.2) {
       const gehoord = S.laatst.slice(Math.min(S.basis, S.laatst.length)), o = oordeel(r.toks, gehoord, { drempel: .3 });
       if (o.goed) return this.herkend(nu, o);
-      if (!STRENG) return this.klaar(nu);
+      if (!STRENG()) return this.klaar(nu);
       if (o.leeg) { if (stil > 2.6) return this.klaar(nu); }      // nog niets verstaan: dan kunnen we niet oordelen, en houden we je niet op
       else if (o.anders || o.score === 0 || stil > 2.6) return this.nietHerkend(nu, o, gehoord);   // op de goede weg maar nog niet genoeg: misschien adem je even
     }
 
     // helemaal iets anders dan er staat: de voorzitter, maar zelden
-    if (!STRENG && anders && stil > .8 && nu - S.vzT > 20) {
+    if (!STRENG() && anders && stil > .8 && nu - S.vzT > 20) {
 
       kern.oorSignaal("mis", { waar: "speech", verwacht: r.toks.join(" "), gehoord: S.laatst.slice(Math.min(S.basis, S.laatst.length)).join(" "), score: 0 });
       S.basis = S.laatst.length; S.nieuw = 0; S.spraak = 0; S.stem = 0; S.begin = 0; S.af++;

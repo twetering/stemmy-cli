@@ -35,7 +35,7 @@ const VERSIE2 = [
   { id: "herbeleven", modus: "archief", opt: { epiloog: true, titel: "HERBELEVEN" } },
 ];
 
-// VERSIE 3 (speeltuin): één zin van jou loopt door alles heen (spoor.js), en de zaal wordt nooit zwart.
+// VERSIE 3: één zin van jou loopt door alles heen (spoor.js), en de zaal wordt nooit zwart.
 // vol: hoe vol de bankjes zitten terwijl de telefoon gaat · plek: waar je staat · koor: een Kamerlid over de Kamer, vóór het
 // telefoontje · na: idem, erna · meteen: geen telefoontje, de scène regelt het zelf
 const VERSIE3 = [
@@ -52,8 +52,8 @@ const VERSIE3 = [
   { id: "afscheid", modus: "hart", opt: { afscheid: true, titel: "" }, meteen: true },
   { id: "herbeleven", modus: "archief", opt: { epiloog: 3, titel: "HERBELEVEN" }, meteen: true },
 ];
-export const SCENES = kern.LAB ? VERSIE3 : VERSIE2;
-const STAND = kern.LAB ? "ek-carriere-3" : "ek-carriere";
+export const SCENES = kern.V3 ? VERSIE3 : VERSIE2;
+const STAND = kern.V3 ? "ek-carriere-3" : "ek-carriere";
 
 export function maakCarriere(X) {
   const C = {
@@ -62,7 +62,7 @@ export function maakCarriere(X) {
     async start(vanaf = 0) {
       C.aan = true; C.i = vanaf; C.gepauzeerd = false;
       if (vanaf === 0) X.VT()?.nieuweRun?.();
-      if (kern.LAB) { koorOpnieuw(); if (vanaf === 0) spoor.wis(); }
+      if (kern.V3) { koorOpnieuw(); if (vanaf === 0) spoor.wis(); }
       kern.meet("carriere", { wat: "begin", scene: SCENES[vanaf].id });
       return C.speel();
     },
@@ -70,7 +70,7 @@ export function maakCarriere(X) {
       const s = SCENES[C.i], run = ++C.run, geldig = () => C.aan && C.run === run;
       localStorage.setItem(STAND, String(C.i));
       kern.meet("carriere", { wat: "scene", scene: s.id, i: C.i });
-      if (kern.LAB) return C.overgang(s, geldig);
+      if (kern.V3) return C.overgang(s, geldig);
       X.donker();
       if (s.modus && !X.heeft(s.modus)) { if (geldig()) C.volgende("ontbreekt"); return; }   // (nog) niet gebouwd: door
       // zonder microfoon: het verhaal hoor je wel (het telefoontje), de scène zelf slaan we over; dat zegt hij één keer
@@ -106,12 +106,12 @@ export function maakCarriere(X) {
       }
       X.start(s.modus, opt);
     },
-    tik() { if (kern.LAB && C.aan) telefoon.tik(); },
+    tik() { if (kern.V3 && C.aan) telefoon.tik(); },
     // een scène meldt zich klaar (DEEL.klaar): even ademen, dan de volgende
     async klaar(m, info) {
       const s = SCENES[C.i]; if (!C.aan || (s.modus && s.modus !== m)) return;
       kern.meet("carriere", { wat: "klaar", scene: s.id });
-      const run = C.run; await wacht(kern.LAB ? 900 : 2200); if (C.aan && C.run === run) C.volgende();
+      const run = C.run; await wacht(kern.V3 ? 900 : 2200); if (C.aan && C.run === run) C.volgende();
     },
     volgende(waarom) {
       if (waarom) kern.meet("carriere", { wat: waarom, scene: SCENES[C.i].id });
@@ -130,11 +130,11 @@ export function maakCarriere(X) {
       kern.meet("carriere", { wat: "einde" });
       localStorage.setItem(STAND, "klaar");
       C.aan = false; C.run++;
-      if (kern.LAB) return X.bouwMenu();        // versie 3: niemand zet je eruit; je dwaalt zo lang je wilt
+      if (kern.V3) return X.bouwMenu();        // versie 3: niemand zet je eruit; je dwaalt zo lang je wilt
       X.stoppen();
     },
     stop() {
-      if (kern.LAB) spoor.wis();                // wat je zei, verdwijnt als je stopt
+      if (kern.V3) spoor.wis();                // wat je zei, verdwijnt als je stopt
       if (!C.aan) return;
       kern.meet("carriere", { wat: "gestopt", scene: SCENES[C.i].id });
       C.hervat(); C.aan = false; C.run++;
