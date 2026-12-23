@@ -1,5 +1,5 @@
 // Service worker van Echokamer VR: de app, three.js, het pakket en alle stemmen offline.
-const KERN = "ek-kern-v47", STEMMEN = "ek-stemmen-v1";
+const KERN = "ek-kern-v48", STEMMEN = "ek-stemmen-v1";
 const START = new URL("./", location).pathname;           // /kamer/vr/ of /kamer/lab/ (de speeltuin)
 const BESTANDEN = [START, "/kamer/vr/app.js", "/kamer/vr/kern.js", "/kamer/vr/match.js", "/kamer/vr/spelen.js", "/kamer/vr/staat.js", "/kamer/vr/zaal.js", "/kamer/vr/spreken.js", "/kamer/vr/kist.js",
   "/kamer/vr/scenes/katheder.js", "/kamer/vr/scenes/archief.js", "/kamer/vr/scenes/luisteren.js", "/kamer/vr/scenes/ontwijk.js", "/kamer/vr/scenes/aanzet.js", "/kamer/vr/scenes/zomer.js", "/kamer/vr/scenes/klok.js", "/kamer/vr/scenes/scoren.js",

@@ -625,9 +625,9 @@ export const bijStart = [];            // wat er in dezelfde tik als 'start' moe
 export const LAB = location.pathname.startsWith("/kamer/lab");
 // versie 3 van de carrière ("Eén zin"): sinds 23 december 2026 ook openbaar. Terug naar de vorige versie: zet hier false
 export const V3 = true;
-// de ronde van eind december (nieuwe Voorlezen, krenten, helder geluid, aftellen in de proloog): eerst in de speeltuin.
-// Openbaar maken: zet hier true
-export const NIEUW = LAB;
+// de ronde van eind december (nieuwe Voorlezen, krenten, helder geluid, aftellen in de proloog, telefoon): sinds 23 december 2026 ook openbaar.
+// Terug naar de versie ervoor: zet hier LAB (dan alleen in de speeltuin)
+export const NIEUW = true;
 export const BASIS = LAB ? "/kamer/lab/" : "/kamer/vr/";
 
 // ── meten (speltest): anoniem, zonder cookies of bewaarde id; je woorden alleen als je daar zelf een vinkje voor zet ──
