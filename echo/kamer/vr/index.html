@@ -47,6 +47,8 @@
     filter:brightness(.8) saturate(.75); transition:filter .6s, transform 1.2s cubic-bezier(.2,.7,.2,1); }
   .modus::after { content:""; position:absolute; inset:0; box-shadow:inset 0 0 0 1px rgba(233,238,252,.06);
     background:linear-gradient(to top, rgba(4,5,9,.85) 0%, rgba(4,5,9,.1) 45%, rgba(4,5,9,0) 70%); transition:box-shadow .4s; border-radius:6px; }
+  .modus img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; filter:brightness(.8) saturate(.75); transition:filter .6s, transform 1.2s cubic-bezier(.2,.7,.2,1); pointer-events:none; }      /* Safari tekent achtergronden in een eerst verborgen vak op ware grootte */
+  .modus:hover img, .modus:focus-visible img,
   .modus:hover::before, .modus:focus-visible::before { filter:brightness(1.35) saturate(1); transform:scale(1.03); }
   .modus:hover::after, .modus:focus-visible::after { box-shadow:inset 0 0 0 1px rgba(233,238,252,.28); }
   /* speeltuin, de rode draad: het volgende hoofdstuk ademt zacht (geen tekst, geen nummer) */
@@ -113,18 +115,18 @@
     <div class="rij"><button id="vrijspel" class="rond" type="button">vrij spel</button><button id="opnieuw" class="rond" type="button" hidden>opnieuw beginnen</button></div>
   </div>
   <div id="modi">
-    <button class="modus" data-modus="gehoor" style="background-image:url(/kamer/vr/beeld/luisteren.jpg)"><span>Luisteren</span></button>
-    <button class="modus" data-modus="herkennen" style="background-image:url(/kamer/vr/beeld/luisteren.jpg);background-position:right 70%"><span>Herkennen</span></button>
-    <button class="modus" data-modus="katheder" style="background-image:url(/kamer/vr/beeld/spreken.jpg)"><span>Spreken</span></button>
-    <button class="modus" data-modus="speechen" style="background-image:url(/kamer/vr/beeld/spreken.jpg);background-position:left 25%"><span>Speechen</span></button>
-    <button class="modus" data-modus="ontwijk" style="background-image:url(/kamer/vr/beeld/ontwijk.jpg?v=2)"><span>Ontwijken</span></button>
-    <button class="modus" data-modus="scoren" style="background-image:url(/kamer/vr/beeld/ontwijk.jpg?v=2);background-position:left 30%"><span>Scoren</span></button>
-    <button class="modus" data-modus="talkshow" style="background-image:url(/kamer/vr/beeld/aanschuiven.jpg)"><span>Aanschuiven</span></button>
-    <button class="modus" data-modus="voorlezen" style="background-image:url(/kamer/vr/beeld/spreken.jpg);background-position:right 40%"><span>Voorlezen</span></button>
-    <button class="modus" data-modus="zomer" style="background-image:url(/kamer/vr/beeld/zomer.jpg?v=2)"><span>Uitstellen</span></button>
-    <button class="modus" data-modus="archief" style="background-image:url(/kamer/vr/beeld/dwalen.jpg)"><span>Herbeleven</span></button>
-    <button class="modus" data-modus="aanzet" style="background-image:url(/kamer/vr/beeld/aanzet.jpg?v=2)"><span>Aanzetten</span></button>
-    <button class="modus" data-modus="hart" style="background-image:url(/kamer/vr/beeld/spreken.jpg);background-position:center 70%"><span>Eén zin</span></button>
+    <button class="modus" data-modus="gehoor"><img src="/kamer/vr/beeld/luisteren.jpg" alt="" draggable="false"><span>Luisteren</span></button>
+    <button class="modus" data-modus="herkennen"><img src="/kamer/vr/beeld/luisteren.jpg" alt="" draggable="false" style="object-position:right 70%"><span>Herkennen</span></button>
+    <button class="modus" data-modus="katheder"><img src="/kamer/vr/beeld/spreken.jpg" alt="" draggable="false"><span>Spreken</span></button>
+    <button class="modus" data-modus="speechen"><img src="/kamer/vr/beeld/spreken.jpg" alt="" draggable="false" style="object-position:left 25%"><span>Speechen</span></button>
+    <button class="modus" data-modus="ontwijk"><img src="/kamer/vr/beeld/ontwijk.jpg?v=2" alt="" draggable="false"><span>Ontwijken</span></button>
+    <button class="modus" data-modus="scoren"><img src="/kamer/vr/beeld/ontwijk.jpg?v=2" alt="" draggable="false" style="object-position:left 30%"><span>Scoren</span></button>
+    <button class="modus" data-modus="talkshow"><img src="/kamer/vr/beeld/aanschuiven.jpg" alt="" draggable="false"><span>Aanschuiven</span></button>
+    <button class="modus" data-modus="voorlezen"><img src="/kamer/vr/beeld/spreken.jpg" alt="" draggable="false" style="object-position:right 40%"><span>Voorlezen</span></button>
+    <button class="modus" data-modus="zomer"><img src="/kamer/vr/beeld/zomer.jpg?v=2" alt="" draggable="false"><span>Uitstellen</span></button>
+    <button class="modus" data-modus="archief"><img src="/kamer/vr/beeld/dwalen.jpg" alt="" draggable="false"><span>Herbeleven</span></button>
+    <button class="modus" data-modus="aanzet"><img src="/kamer/vr/beeld/aanzet.jpg?v=2" alt="" draggable="false"><span>Aanzetten</span></button>
+    <button class="modus" data-modus="hart"><img src="/kamer/vr/beeld/spreken.jpg" alt="" draggable="false" style="object-position:center 70%"><span>Eén zin</span></button>
   </div>
   <div id="onder">
     <button id="mic" class="rond" type="button" title="microfoon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span id="micstaat">microfoon</span></button>
