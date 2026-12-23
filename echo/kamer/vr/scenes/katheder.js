@@ -127,9 +127,9 @@ const K = {
     { tekst: "SPEECH", gekozen: K.stand === "speech", actie: () => K.wissel("speech") }],
   menuRij2: () => [
     { tekst: "↻ ANDERE", actie: () => K.lees() },
-    ...(kern.LAB ? [{ tekst: "LEEN JE STEM", actie: () => { verbergMenu(); K.leen(); } }] : []),
-    { tekst: ondertitels ? "ONDERTITELS AAN" : "ONDERTITELS UIT", gekozen: ondertitels, actie: () => {
-      ondertitels = !ondertitels; localStorage.setItem("ek-ondertitels", ondertitels ? "aan" : "uit"); if (!ondertitels) zeg(""); staat.bouwMenu(); } }],
+    ...(kern.LAB ? [{ tekst: "LEEN JE STEM", actie: () => { verbergMenu(); K.leen(); } }] : [])],
+  instellingen: () => [{ tekst: ondertitels ? "ONDERTITELS · JA" : "ONDERTITELS · NEE", grootte: 26, gekozen: ondertitels, actie: () => {
+    ondertitels = !ondertitels; localStorage.setItem("ek-ondertitels", ondertitels ? "aan" : "uit"); if (!ondertitels) zeg(""); staat.bouwMenu(); } }],
   // hele zinnen van één soort, vanaf de zetels: korte zinnen als canon, lange na elkaar; de laatste slijt weg
   async zinnen(sid, tekst = null) {
     audio(); if (!this.overlap) stilte("koor"); const mijn = ++staat.bezig;
@@ -592,5 +592,5 @@ async function voorzitter(soort, max, mijn, samen = false) {
 }
 
 export {
-  K, melding, zeg, stil, lessenaar, monitor, bereidSpeech, SPEECHES, toonInZaal, zweef, voorzitter,
+  K, melding, zeg, stil, lessenaar, monitor, bereidSpeech, SPEECHES, toonInZaal, zweef, voorzitter, blad, tekenBlad, vzZeg,
 };

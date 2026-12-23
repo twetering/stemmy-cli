@@ -30,14 +30,16 @@ export function maakVerteller(X) {
   let script = null;
   const klaar = fetch("/kamer/verteller/script.json").then(r => r.ok ? r.json() : null).then(j => (script = j)).catch(() => null);
   const bufs = new Map();
-  const naam = k => { const s = script?.[k]; if (!s) return null; return s.kleuren ? `${k}__${s.kleuren.includes(kleur()) ? kleur() : s.kleuren[0]}` : k; };
+  // een nieuwe versie van een zin (sleutel + "_b") klinkt eerst alleen in de speeltuin
+  const nu_ = k => kern.NIEUW && script?.[k + "_b"] ? k + "_b" : k;
+  const naam = k0 => { const k = nu_(k0), s = script?.[k]; if (!s) return null; return s.kleuren ? `${k}__${s.kleuren.includes(kleur()) ? kleur() : s.kleuren[0]}` : k; };
   const laad = k => {
     const n = naam(k); if (!n) return Promise.resolve(null);
     if (!bufs.has(n)) bufs.set(n, fetch(`/kamer/verteller/${n}`).then(r => r.ok ? r.arrayBuffer() : Promise.reject(r.status))
       .then(a => kern.ac.decodeAudioData(a)).catch(() => { bufs.delete(n); return null; }));
     return bufs.get(n);
   };
-  const heeft = k => !!script?.[k] && !gehoord(k);
+  const heeft = k => !!script?.[nu_(k)] && !gehoord(k);
 
   // ── geluid ──
   let nu = null;                     // wat er nu klinkt (om te kunnen stoppen)

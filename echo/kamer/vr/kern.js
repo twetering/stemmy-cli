@@ -28,11 +28,14 @@ renderer.xr.setReferenceSpaceType("local-floor");
 renderer.xr.setFoveation?.(.5);
 export const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x040509);
-export const camera = new THREE.PerspectiveCamera(72, innerWidth / innerHeight, .05, 300);
+// een telefoon rechtop is smal: dan kijken we hoger en lager, zodat je opzij nog genoeg ziet
+const MOBIEL = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) && !/OculusBrowser|Quest/i.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+const beeldhoek = () => MOBIEL && innerWidth < innerHeight ? 92 : 72;
+export const camera = new THREE.PerspectiveCamera(beeldhoek(), innerWidth / innerHeight, .05, 300);
 camera.position.set(0, 1.6, 0);
 export const rig = new THREE.Group(); rig.add(camera); scene.add(rig);
 addEventListener("resize", () => {
-  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  camera.aspect = innerWidth / innerHeight; camera.fov = beeldhoek(); camera.updateProjectionMatrix();
   renderer.setSize(innerWidth, innerHeight);
 });
 const _p = V(), _q = new THREE.Quaternion(), _f = V(), _u = V();
@@ -160,7 +163,7 @@ let wereld = null, wereldGalm = null;
 export let ac = null, uit = null, galmIn = null, ruis = null, meng = null;      // meng: alles wat je hoort (ook om op te nemen)
 export const actief = new Set();
 const buffers = new Map();
-export const bron = { clip: id => `/kamer/clip/${id}`, galm: 2.7, ruis: .05 };
+export const bron = { clip: id => `/kamer/clip/${id}${NIEUW ? ".h" : ""}`, galm: 2.7, ruis: .05 };
 export function audio() {
   if (ac) { if (ac.state === "suspended") ac.resume(); return; }
   ac = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "interactive" });
@@ -202,6 +205,7 @@ export function laad(id) {
   if (!buffers.has(id)) buffers.set(id, fetch(bron.clip(id))
     .then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
     .then(a => ac.decodeAudioData(a))
+    .then(b => { if (NIEUW) for (let c = 0; c < b.numberOfChannels; c++) { const d = b.getChannelData(c); for (let i = 0; i < d.length; i++) d[i] *= .7; } return b; })      // .h-clips zijn allemaal even luid, en iets luider dan de oude
     .catch(e => { buffers.delete(id); throw e; }));
   return buffers.get(id);
 }
@@ -585,7 +589,7 @@ function bewegen(dt) {
     if (invoer.vliegen) rig.position.y = THREE.MathUtils.clamp(rig.position.y + ((toets.e ? 1 : 0) - (toets.q ? 1 : 0)) * dt * 1.2, invoer.minY ?? -4, 6);
   }
 }
-function loop(x, y, dt) {
+export function loop(x, y, dt) {
   if (!invoer.lopen) return;
   camera.getWorldQuaternion(_q); _f.set(0, 0, -1).applyQuaternion(_q); _f.y = 0; _f.normalize();
   _u.set(-_f.z, 0, _f.x);
@@ -599,7 +603,7 @@ export function draai(hoek) {
 // zet je op een plek, met je blik in een richting (werkt ook in de bril: je echte hoofd telt mee)
 export function plaats(pos, kijkNaarPunt = null) {
   rig.rotation.set(0, 0, 0); rig.position.set(0, 0, 0); rig.updateMatrixWorld(true);
-  if (!renderer.xr.isPresenting) { kijk = { yaw: 0, pitch: kijk.pitch }; camera.rotation.set(kijk.pitch, 0, 0, "YXZ"); camera.position.set(0, 1.6, 0); }
+  if (!renderer.xr.isPresenting) { kijk = { yaw: 0, pitch: kijk.pitch }; gyro.y0 = -gyro.yaw; camera.rotation.set(kijk.pitch, 0, 0, "YXZ"); camera.position.set(0, 1.6, 0); }
   camera.updateMatrixWorld(true);
   if (kijkNaarPunt) {
     camera.getWorldQuaternion(_q); _f.set(0, 0, -1).applyQuaternion(_q); _f.y = 0; _f.normalize();
@@ -613,17 +617,23 @@ export function plaats(pos, kijkNaarPunt = null) {
 // zonder bril: slepen = kijken, WASD = lopen, klik = kiezen
 export const toets = {}; let kijk = { yaw: 0, pitch: 0 }, sleep = null;
 export const actiefSpel = { aan: false };
+// telefoon.js: de telefoon zelf als kijkvenster. yaw/pitch = waar hij heen wijst, y0/p0 = wat we daarbij optellen (slepen, plaats, kijkOmlaag)
+export const gyro = { aan: false, yaw: 0, pitch: 0, y0: 0, p0: 0 };
+export const bijStart = [];            // wat er in dezelfde tik als 'start' moet gebeuren (iOS vraagt alleen dan om toestemming)
 // twee versies van dezelfde code: de publieke Echokamer (/kamer/vr/) en de speeltuin (/kamer/lab/) met alle experimenten
 export const LAB = location.pathname.startsWith("/kamer/lab");
 // versie 3 van de carrière ("Eén zin"): sinds 23 december 2026 ook openbaar. Terug naar de vorige versie: zet hier false
 export const V3 = true;
+// de ronde van eind december (nieuwe Voorlezen, krenten, helder geluid, aftellen in de proloog): eerst in de speeltuin.
+// Openbaar maken: zet hier true
+export const NIEUW = LAB;
 export const BASIS = LAB ? "/kamer/lab/" : "/kamer/vr/";
 
 // ── meten (speltest): anoniem, zonder cookies of bewaarde id; je woorden alleen als je daar zelf een vinkje voor zet ──
 export const toestemming = { get spraak() { return localStorage.getItem("ek-analyse") === "ja"; },
   set spraak(v) { v ? localStorage.setItem("ek-analyse", "ja") : localStorage.removeItem("ek-analyse"); meet("toestemming", { spraak: !!v }); } };
 const SID = (crypto.randomUUID?.() || String(Math.random()).slice(2)).replace(/-/g, "").slice(0, 12), T0 = performance.now();
-const APPARAAT = /OculusBrowser|Quest/i.test(navigator.userAgent) ? "quest" : /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) ? "mobiel" : "desktop";
+export const APPARAAT = /OculusBrowser|Quest/i.test(navigator.userAgent) ? "quest" : MOBIEL ? "mobiel" : "desktop";
 let metingen = [], fouten = 0;
 export const meetStand = { modus: null };
 export const meetLuister = new Set();          // wie wil weten wat er gebeurt (de verteller in de speeltuin)
@@ -667,14 +677,14 @@ canvas.addEventListener("pointermove", e => {
   const muis = new THREE.Vector2(e.clientX / innerWidth * 2 - 1, -e.clientY / innerHeight * 2 + 1); muisNDC = muis;
   if (!sleep) { raycaster.setFromCamera(muis, camera); const r = raakPaneel(raycaster); for (const p of panelen) p.zweef(r && r.p === p ? p.raak(r.h.uv) : -1); return; }
   const dx = e.clientX - sleep.x, dy = e.clientY - sleep.y; sleep.x = e.clientX; sleep.y = e.clientY; sleep.bewogen += Math.abs(dx) + Math.abs(dy);
-  kijk.yaw -= dx * .004; kijk.pitch = THREE.MathUtils.clamp(kijk.pitch - dy * .004, -1.3, 1.3);
+  kijk.yaw -= dx * .004; kijk.pitch = THREE.MathUtils.clamp(kijk.pitch - dy * .004, -1.3, 1.3); gyro.y0 -= dx * .004; gyro.p0 = kijk.pitch - gyro.pitch;
   camera.rotation.set(kijk.pitch, kijk.yaw, 0, "YXZ");
 });
 canvas.addEventListener("pointerup", e => {
-  if (sleep && sleep.bewogen < 6) { raycaster.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, -e.clientY / innerHeight * 2 + 1), camera); kiezen(raycaster, null); }
+  if (sleep && sleep.bewogen < (e.pointerType === "touch" ? 16 : 6)) { raycaster.setFromCamera(new THREE.Vector2(e.clientX / innerWidth * 2 - 1, -e.clientY / innerHeight * 2 + 1), camera); kiezen(raycaster, null); }
   sleep = null;
 });
-export function kijkOmlaag(pitch) { if (!renderer.xr.isPresenting) { kijk.pitch = pitch; camera.rotation.set(kijk.pitch, kijk.yaw, 0, "YXZ"); } }
+export function kijkOmlaag(pitch) { if (!renderer.xr.isPresenting) { kijk.pitch = pitch; gyro.p0 = pitch - gyro.pitch; camera.rotation.set(kijk.pitch, kijk.yaw, 0, "YXZ"); } }
 
 // ═════════════════════════════════════════════════════════════════════
 //  de lus
@@ -685,6 +695,7 @@ renderer.setAnimationLoop(() => {
   const nu = klok(), dt = Math.min(.1, nu - vorigeT); vorigeT = nu;
   U.uTijd.value = nu;
   if (actiefSpel.aan) {
+    if (gyro.aan && !renderer.xr.isPresenting) { kijk.yaw = gyro.yaw + gyro.y0; kijk.pitch = THREE.MathUtils.clamp(gyro.pitch + gyro.p0, -1.4, 1.4); camera.rotation.set(kijk.pitch, kijk.yaw, 0, "YXZ"); }
     bewegen(dt);
     camera.getWorldPosition(_p);
     // speltest: beeldjes per seconde (Quest wil 72+) en hoeveel meter je aflegt
@@ -745,9 +756,9 @@ export function hud(t) {
   const h = $("hud"); if (!h) return; h.textContent = t; h.hidden = !t || renderer.xr.isPresenting;
   clearTimeout(hudT); if (t) hudT = setTimeout(() => { h.hidden = true; }, 9000);      // even zien, dan weg; H haalt hem terug
 }
-export const HUD = "slepen = kijken · WASD = lopen · klik = kiezen · spatie = spreken · M = menu · Esc = terug · H = deze hulp";
+export const HUD = APPARAAT === "mobiel" ? "beweeg je telefoon om rond te kijken · tik = kiezen" : "slepen = kijken · WASD = lopen · klik = kiezen · spatie = spreken · M = menu · Esc = terug · H = deze hulp";
 export async function bril(opEinde) {
-  audio();
+  audio(); for (const f of bijStart) f();
   if (navigator.xr && await navigator.xr.isSessionSupported?.("immersive-vr").catch(() => false)) {
     try {
       const sessie = await navigator.xr.requestSession("immersive-vr", { optionalFeatures: ["local-floor", "bounded-floor", "hand-tracking"] });
@@ -1030,6 +1041,11 @@ export function wavVan(buf) {
   const x = buf.getChannelData(0), r = buf.sampleRate / 16000, n = Math.floor(x.length / r), u = new Int16Array(n);
   for (let i = 0; i < n; i++) { const v = Math.max(-1, Math.min(1, x[Math.floor(i * r)])); u[i] = v < 0 ? v * 32768 : v * 32767; }
   return wav([u]);
+}
+// je ene zin nog eens, met de tijd van elk woord (altijd ons eigen oor): zo vindt de zaal de kern van een lang antwoord
+export async function woordTijden(buf) {
+  const r = await fetch("/kamer/oor/woorden", { method: "POST", headers: { "Content-Type": "audio/wav" }, body: (await wavVan(buf).arrayBuffer()).slice(44) });
+  return r.ok ? (await r.json()).woorden : null;
 }
 function wav(stukken) {
   const n = stukken.reduce((a, s) => a + s.length, 0), buf = new ArrayBuffer(44 + n * 2), d = new DataView(buf);

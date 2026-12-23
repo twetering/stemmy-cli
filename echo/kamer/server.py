@@ -319,8 +319,14 @@ TUSSEN = knip.DATA / "tussen.json"          # zie tussen.py: wat de voorzitter z
 GEVOEL = knip.DATA / "vr_gevoel.json"      # zie vr_gevoel.py: hoe iets gezegd is, per uitspraak
 SPEL = knip.DATA / "spel.json"              # zie spel.py: de drie spelen (ontwijken, de aanzet, na de zomer) en partijwoorden
 KOOR = knip.DATA / "koor" / "koor.json"     # zie koor.py: Kamerleden over de Kamer zelf, en zinnen uit dezelfde mal (geknipt op de Mac)
+KRENTEN = knip.DATA / "krenten" / "krenten.json"      # zinnen die je onthoudt (krenten.py)
+HELDER = knip.DATA / "helder"                         # de oude clips in vol geluid (helder.py)
 POLEN = ["kwaad", "grof", "spot", "grappig", "geraakt", "plechtig", "ontwijkend", "stellig"]
 TAFEL = HERE.parent / "tafel"                # De Tafel: de podcast-versie (pakket en clips gebouwd op de Mac)
+
+
+def _keur() -> dict:
+    return json.loads((HELDER / "keur.json").read_text()) if (HELDER / "keur.json").exists() else {}
 
 
 def vr_pakket() -> bytes:
@@ -333,7 +339,7 @@ def vr_pakket() -> bytes:
     with _pakket_lock:
         if not vp.BASIS.exists() or time.time() - vp.BASIS.stat().st_mtime > 3600:
             vp.basis()
-        bronnen = [vp.BASIS, vp.RUIMTE, GEVOEL, HERE / "probeer.txt", ZINNEN, VLAG, TUSSEN, SPEL, KOOR]
+        bronnen = [vp.BASIS, vp.RUIMTE, GEVOEL, HERE / "probeer.txt", ZINNEN, VLAG, TUSSEN, SPEL, KOOR, KRENTEN, HELDER / "keur.json"]
         t = max(p.stat().st_mtime for p in bronnen if p.exists())
         if _pakket["data"] and t <= _pakket["t"] and len(_voorzitter) == len(VOORZITTER):
             return _pakket["data"]
@@ -382,6 +388,8 @@ def vr_pakket() -> bytes:
         _pakket.update(t=t, data=json.dumps(dict(versie=int(t), voorbeelden=voorbeelden, voorzitter=vz,
                                                  stemmen=stemmen, ruimte=ruimte, zinsoorten=zinnen["soorten"], vz=ingrijpen,
                                                  vlag=dict(paren=vlag["paren"]), lr=LR,
+                                                 krenten=json.loads(KRENTEN.read_text()) if KRENTEN.exists() else [],      # krenten.py
+                                                 dof=[i for i, q in _keur().items() if i in stemmen and q["snr"] < 13],      # te veel ruis (helder.py)
                                                  polen=POLEN, gevoel={k: v for k, v in gevoel.items() if k in stemmen}, spel=spel),
                                             ensure_ascii=False).encode())
         return _pakket["data"]
@@ -555,6 +563,10 @@ class H(BaseHTTPRequestHandler):
                 if not _heel_ip.mag(self._ip()):
                     return self._send(429, {"fout": "even op adem komen"})
                 return self._send(200, {"tekst": oor.heel(body)})
+            if pad == "/kamer/oor/woorden":        # de ene zin uit de carrière, met woordtijden
+                if not _heel_ip.mag(self._ip()):
+                    return self._send(429, {"fout": "even op adem komen"})
+                return self._send(200, {"woorden": oor.woorden(body)})
             m = re.fullmatch(r"/kamer/oor/([0-9a-f]{16})(/einde)?", pad)
             if not m:
                 return self._send(404, {})
@@ -752,6 +764,12 @@ class H(BaseHTTPRequestHandler):
         if p == "/kamer/werker.js":
             return self._send(200, (HERE / "werker.js").read_bytes(), "text/javascript; charset=utf-8",
                               {"Cache-Control": "max-age=3600"})
+        m = re.fullmatch(r"(/kamer/clip/([vz]?[0-9a-f]{16}))\.h", p)
+        if m:                                                      # dezelfde clip in vol geluid (helder.py); is die er niet, dan de gewone
+            mp3 = HELDER / f"{m[2]}.mp3"
+            if mp3.exists():
+                return self._send(200, mp3.read_bytes(), "audio/mpeg", {"Cache-Control": "max-age=31536000"})
+            p = m[1]
         if re.fullmatch(r"/kamer/clip/z[0-9a-f]{16}", p):          # hele zinnen rond een vlag-woord (spel links of rechts)
             mp3 = knip.DATA / "vlag" / "zin" / f"{p[-16:]}.mp3"
             if mp3.exists():
@@ -764,8 +782,9 @@ class H(BaseHTTPRequestHandler):
             return self._send(404, {})
         if p.startswith("/kamer/clip/"):
             k = re.sub(r"[^0-9a-f]", "", p.rsplit("/", 1)[1])
-            if (KOOR.parent / f"{k}.mp3").exists():
-                return self._send(200, (KOOR.parent / f"{k}.mp3").read_bytes(), "audio/mpeg", {"Cache-Control": "max-age=31536000"})
+            for f in (KOOR.parent / f"{k}.mp3", KRENTEN.parent / f"{k}.mp3"):
+                if f.exists():
+                    return self._send(200, f.read_bytes(), "audio/mpeg", {"Cache-Control": "max-age=31536000"})
             mp3 = knip.CLIPS / f"{k}.mp3"
             if not mp3.exists():
                 f = _jobs.get(k)

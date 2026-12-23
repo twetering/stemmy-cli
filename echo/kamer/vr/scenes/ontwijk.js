@@ -276,8 +276,10 @@ export function maakOntwijk(X, kist) {
       U.uBasis.value = .03; puls(hoofd(), 3);
       await wacht(1600); if (m !== mijn()) return;
       plaats(V(0, 0, -2.75), V(0, 1.3, 0)); kijkOmlaag(-.3);
-      rig.updateMatrixWorld(true); vraagKaart.position.copy(rig.localToWorld(V(0, 1.08, -.48)));       // op de lessenaar, zoals bij Spreken
-      vraagKaart.quaternion.copy(rig.quaternion); vraagKaart.rotateX(-1.05); vraagKaart.scale.setScalar(.3);
+      // op de lessenaar, tussen jou en de minister. Vanaf je hoofd gemeten: in de bril sta je zelden recht in je speelruimte
+      const h = hoofd(), ri = V(0 - h.x, 0, .1 - h.z).normalize();
+      vraagKaart.position.copy(h).addScaledVector(ri, .48).setY(1.08);
+      vraagKaart.rotation.set(-1.05, Math.atan2(-ri.x, -ri.z), 0, "YXZ"); vraagKaart.scale.setScalar(.3);
       minister.g.position.set(0, .72, .1); minister.g.lookAt(0, .72, -3); minister.g.visible = true; minister.m.material.opacity = .9;
       this.doel = V(0, 1.15, .1); this.dx = 0; this.dy = 0; this.schoten = 0; this.vlucht = null; this.schot = null;
       const kort = groep("vraag").filter(id => (it(id).zin || "").split(" ").length <= 16);

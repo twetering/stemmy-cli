@@ -38,7 +38,7 @@ export function maakKlok(X, kist) {
   const KL = {
     fase: null, lopen: false, vliegen: false, stralen: true, brieven: [], stapel: [], vast: [],
     async begin(opt = {}) {
-      const m = nieuw(); this.opt = opt;
+      const m = nieuw(); this.opt = opt; this.kort = (opt.duur || KLOKDUUR) <= 35;
       X.toonZaal(); stilte(); plaats(V(0, 0, 0), X.C); kijkOmlaag(-.08); U.uBasis.value = .035; X.figurenReset(true);
       this.kleur = X.zaalKleuren().map(c => c.clone());
       klokG.visible = true; klokG.lookAt(0, 1.6, 0); wijzer.rotation.z = 0;
@@ -64,7 +64,7 @@ export function maakKlok(X, kist) {
       const van = f.z.pos.clone().add(V(0, .7, 0)), plekken = [V(-.55, -.05, -1.15), V(0, .14, -1.3), V(.55, -.05, -1.15), V(-.3, .32, -1.45), V(.3, .32, -1.45)];
       const vrijePlek = plekken.find(p => !this.brieven.some(b => b.plek === p)) || plekken[0];
       const m = vlak(.34, .24, 512); m.renderOrder = 6; papier(m); m.material.opacity = .95; m.position.copy(van); scene.add(m);
-      const venster = Math.max(4.5, 8.5 - (klok() - this.t0) / 30 - this.vast.length * .6);
+      const venster = (this.kort ? Math.max(4, 7 - (klok() - this.t0) / 12 - this.vast.length * .4) : Math.max(4.5, 8.5 - (klok() - this.t0) / 30 - this.vast.length * .6));
       const b = { m, id, fig: f, van, plek: vrijePlek, naar: this.basis.clone().add(vrijePlek), t: klok(), stand: "komt", eind: klok() + 2.4 + venster, venster };
       this.brieven.push(b);
       f.m.material.opacity = .9; puls(van, 1.4);
@@ -111,8 +111,8 @@ export function maakKlok(X, kist) {
         const stap = f > .88 ? .5 : 1;
         if (nu - this.tik0 > stap) { this.tik0 = nu; klank(KLOK_POS, "tik", .35 + this.vast.length * .12); puls(KLOK_POS, .25); }
         const wachtend = this.brieven.filter(b => b.stand === "komt" || b.stand === "wacht").length;
-        const tegelijk = nu - this.t0 < 18 ? 1 : nu - this.t0 < 50 ? 2 : 3;
-        if (nu > this.volgende && wachtend < tegelijk && f < .94) { this.volgende = nu + THREE.MathUtils.lerp(6.5, 2.8, f); this.eis(); }
+        const tegelijk = this.kort ? 1 + Math.floor(f * 2.99) : nu - this.t0 < 18 ? 1 : nu - this.t0 < 50 ? 2 : 3;      // kort (30 s): dezelfde opbouw, sneller
+        if (nu > this.volgende && wachtend < tegelijk && f < .94) { this.volgende = nu + (this.kort ? THREE.MathUtils.lerp(4.2, 2, f) : THREE.MathUtils.lerp(6.5, 2.8, f)); this.eis(); }
         if (f >= 1) this.reces();
       }
       const h = hoofd();

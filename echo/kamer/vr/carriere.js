@@ -47,7 +47,7 @@ const VERSIE3 = [
   { id: "scoren", modus: "scoren", opt: { titel: "SCOREN" }, bel: ["c_scoren"], koor: "vragen", na: "scoren", vol: .8 },
   { id: "benoemd", modus: "talkshow", opt: { tafel: 25032, titel: "AANSCHUIVEN" }, bel: ["c_benoemd"], mic: true, vol: .8 },
   { id: "voorlezen", modus: "voorlezen", opt: { titel: "VOORLEZEN" }, bel: ["c_voorlezen"], vol: 1 },
-  { id: "uitstellen", modus: "klok", opt: { duur: 45 }, bel: ["c_uitstellen_3"], koor: "tekst", vol: 1 },
+  { id: "uitstellen", modus: "klok", opt: { duur: kern.NIEUW ? 30 : 45 }, bel: ["c_uitstellen_3"], koor: "tekst", vol: 1 },
   { id: "apb", modus: "ontwijk", opt: { fase: "vragen", duur: 70, val: true, titel: "ONTWIJKEN" }, bel: ["c_apb"], koor: "val", vol: 1 },
   { id: "afscheid", modus: "hart", opt: { afscheid: true, titel: "" }, meteen: true },
   { id: "herbeleven", modus: "archief", opt: { epiloog: 3, titel: "HERBELEVEN" }, meteen: true },

@@ -54,7 +54,7 @@ const DEEL = staat.DEEL = {
     if (staat.CAR?.aan) return staat.CAR.klaar(staat.modus, info);
     const welk = staat.modus, opt = startOpt; kern.meet("einde", { modus: welk });
     slotPaneel.zet([], rij([{ tekst: "NOG EENS", vol: true, actie: () => { slotPaneel.m.visible = false; start(welk, opt); } },
-      { tekst: "MENU", actie: () => { slotPaneel.m.visible = false; bouwMenu(); toonMenu(); } },
+      { tekst: "SCÈNES", actie: () => { slotPaneel.m.visible = false; blad = "scenes"; bouwMenu(); toonMenu(); } },
       { tekst: "LOBBY", actie: () => { slotPaneel.m.visible = false; stoppen(); } }], 20, 100, { W: 1024 }));
     const toon = () => setTimeout(() => { if (staat.modus !== welk) return; slotPaneel.m.position.copy(voorJe(1.15, -.48)); kijkNaar(slotPaneel.m); slotPaneel.m.visible = true; }, 2500);
     staat.VT ? staat.VT.na(welk).then(toon, toon) : toon();
@@ -73,39 +73,52 @@ import("/kamer/vr/aanschuif.js").then(x => { MODI.talkshow = x.maakAanschuiven(D
 // speeltuin: ÉÉN ZIN, de proef van het hart van versie 3 (scenes/hart.js); weg = de tegel verdwijnt
 import("/kamer/vr/scenes/hart.js").then(x => { MODI.hart = x.maakHart(DEEL); window.ek && (window.ek.HART = MODI.hart); })
   .catch(() => document.querySelector('[data-modus="hart"]')?.remove());
-// speeltuin: VOORLEZEN, de minister leest voor wat er voor hem geschreven is (scenes/voorlezen.js)
-import("/kamer/vr/scenes/voorlezen.js").then(x => { MODI.voorlezen = x.maakVoorlezen(DEEL); window.ek && (window.ek.VL = MODI.voorlezen); })
+// VOORLEZEN: de minister houdt een speech die iedereen al kent (scenes/meezeggen.js; de vorige versie: scenes/voorlezen.js)
+import(kern.NIEUW ? "/kamer/vr/scenes/meezeggen.js" : "/kamer/vr/scenes/voorlezen.js").then(x => { MODI.voorlezen = x.maakVoorlezen(DEEL); window.ek && (window.ek.VL = MODI.voorlezen); })
   .catch(() => document.querySelector('[data-modus="voorlezen"]')?.remove());
 // DE RODE DRAAD (de voorlichter die belt, je binnenstem) staat los; weg = alles zoals het was
 // speeltuin: de CARRIÈRE (carriere.js), het verhaal van begin tot eind; zonder dat bestand alleen vrij spel
-import("/kamer/vr/carriere.js").then(x => { staat.CAR = x.maakCarriere(DEEL); window.ek && (window.ek.CAR = staat.CAR); document.body.classList.add("carr"); toonStart(); })
-  .catch(() => document.body.classList.add("vrij"));
+if (kern.NIEUW && kern.APPARAAT === "mobiel") import("/kamer/vr/telefoon.js").catch(e => console.warn("telefoon", e));      // zonder bril, op je telefoon
+import("/kamer/vr/carriere.js").then(x => { staat.CAR = x.maakCarriere(DEEL); window.ek && (window.ek.CAR = staat.CAR); toonStart(); })
+  .catch(() => { document.body.classList.remove("carr"); document.body.classList.add("vrij"); });
 import("/kamer/vr/verteller.js").then(x => { staat.VT = x.maakVerteller(DEEL); staat.VT.lobby(); window.ek && (window.ek.VT = staat.VT); }).catch(() => {});
 const NAMEN = { gehoor: "LUISTEREN", katheder: "SPREKEN", archief: "HERBELEVEN", ontwijk: "ONTWIJKEN", aanzet: "AANZETTEN", zomer: "NA DE ZOMER", klok: "UITSTELLEN", scoren: "SCOREN", talkshow: "AANSCHUIVEN", hart: "ÉÉN ZIN", voorlezen: "VOORLEZEN" };
+// Eén bladzij tegelijk, zodat het nooit een muur van knoppen wordt: het hoofdblad (wat bij deze scène hoort), alle scènes, en de instellingen
+let blad = "hoofd";
+const naarBlad = b => () => { blad = b; bouwMenu(); };
 function bouwMenu() {
   if (!staat.modus && !staat.CAR?.aan) return;
-  if (staat.CAR?.aan) return menu.zet([{ tekst: "ECHOKAMER", grootte: 26, gewicht: 200, spatie: 18, na: 0 }], rij(staat.CAR.menuRij(), 200, 96));
-  const m = MODI[staat.modus], k = [];
-  const rijen = kern.LAB ? [["gehoor", "katheder", "ontwijk", "archief"], ["aanzet", "scoren", "klok", "talkshow", "voorlezen"]] : [["gehoor", "katheder"], ["ontwijk", "archief"]];
-  rijen.forEach((r, i) => k.push(...rij(r.filter(x => MODI[x]).map(x => ({ tekst: NAMEN[x], gekozen: staat.modus === x, actie: () => start(x) })), 118 + i * 84, 74)));
-  if (m.menuRij) k.push(...rij(m.menuRij(), 300, 76));
-  const r2 = m.menuRij2?.(); if (r2) k.push(...rij(r2, 386, 76));
-  k.push(...rij([{ tekst: "OPNIEUW", actie: () => start(staat.modus) }, { tekst: "LOBBY", actie: () => stoppen() }], 472, 76));
-  if (staat.VT) k.push(...rij(staat.VT.menuRij(), 714, 48));
-  k.push(...rij([stem.staat === "aan" ? { tekst: navigator.onLine ? "MICROFOON AAN" : "OFFLINE", grootte: 22, dim: true, geen: true }
-    : { tekst: "MICROFOON AANZETTEN", grootte: 22, actie: async () => { await micAan(); bouwMenu(); K.lees?.(); } }], 572, 70));
-  k.push(...rij([{ tekst: kern.toestemming.spraak ? "MIJN SPRAAK DELEN · JA" : "MIJN SPRAAK DELEN · NEE", grootte: 20, gekozen: kern.toestemming.spraak,
-    actie: () => { kern.toestemming.spraak = !kern.toestemming.spraak; zetVinkje(); bouwMenu(); } },
-    ...(kern.LAB ? [{ tekst: kern.verstaanBron.eigen ? "VERSTAAN · EIGEN SERVER" : "VERSTAAN · ELEVENLABS", grootte: 20, gekozen: kern.verstaanBron.eigen,
-      actie: () => { kern.verstaanBron.eigen = !kern.verstaanBron.eigen; zetVinkje(); bouwMenu(); } }] : [])], 648, 60));
+  if (staat.CAR?.aan) { uitklap.m.visible = false; return menu.zet([{ tekst: "ECHOKAMER", grootte: 26, gewicht: 200, spatie: 18, na: 0 }], rij(staat.CAR.menuRij(), 200, 96)); }
+  const m = MODI[staat.modus], k = [], terug = rij([{ tekst: "‹ TERUG", dim: true, actie: naarBlad("hoofd") }], 650, 80, { marge: 340 });
+  if (blad === "scenes") {
+    const nu = nuTegel(), lijst = VOLGORDE.filter(t => MAG(t) && MODI[TEGELS[t] ? TEGELS[t]()[0] : t]);
+    for (let i = 0; i < lijst.length; i += 3) k.push(...rij(lijst.slice(i, i + 3).map(t => ({ tekst: TITELS[t], grootte: 26, gekozen: t === nu,
+      actie: () => { blad = "hoofd"; const [mm, opt] = TEGELS[t]?.() || [t, {}]; start(mm, opt); } })), 120 + i / 3 * (lijst.length > 12 ? 100 : 124), lijst.length > 12 ? 86 : 104));
+    k.push(...terug);
+  } else if (blad === "inst") {
+    const vink = (tekst, aan, actie) => ({ tekst: `${tekst} · ${aan ? "JA" : "NEE"}`, grootte: 26, gekozen: aan, actie: () => { actie(); zetVinkje(); bouwMenu(); } });
+    const r = [stem.staat === "aan" ? { tekst: navigator.onLine ? "MICROFOON AAN" : "OFFLINE", grootte: 26, dim: true, geen: true }
+      : { tekst: "MICROFOON AANZETTEN", grootte: 26, actie: async () => { await micAan(); bouwMenu(); K.lees?.(); } },
+    vink("MIJN SPRAAK DELEN", kern.toestemming.spraak, () => { kern.toestemming.spraak = !kern.toestemming.spraak; }),
+    ...(kern.LAB ? [vink("VERSTAAN OP EIGEN SERVER", kern.verstaanBron.eigen, () => { kern.verstaanBron.eigen = !kern.verstaanBron.eigen; })] : []),
+    ...(staat.VT?.menuRij() || []).map(x => ({ ...x, grootte: 26 })), ...(m.instellingen?.() || [])];
+    r.forEach((x, i) => k.push(...rij([x], 120 + i * 102, 84, { marge: 150 })));
+    k.push(...terug);
+  } else {
+    const eigen = [m.menuRij?.(), m.menuRij2?.()].filter(r => r?.length), y0 = eigen.length > 1 ? 130 : eigen.length ? 170 : 210;
+    eigen.forEach((r, i) => k.push(...rij(r, y0 + i * 100, 84)));
+    const y1 = y0 + eigen.length * 100 + (eigen.length ? 50 : 0);
+    k.push(...rij([{ tekst: "SCÈNES", vol: true, actie: naarBlad("scenes") }, { tekst: "OPNIEUW", vol: true, actie: () => start(staat.modus, startOpt) }], y1, 104),
+      ...rij([{ tekst: "INSTELLINGEN", dim: true, actie: naarBlad("inst") }, { tekst: "LOBBY", dim: true, actie: () => stoppen() }], y1 + 126, 84));
+  }
   for (const x of k) if (x.actie && !x.gemeten) { const a = x.actie; x.gemeten = true; x.actie = (...r) => { kern.meet("menu", { knop: x.tekst }); return a(...r); }; }
-  menu.zet([{ tekst: "ECHOKAMER", grootte: 26, gewicht: 200, spatie: 18, na: 0 }], k);
-  const u = m.uitklap?.();
+  menu.zet([{ tekst: { scenes: "SCÈNES", inst: "INSTELLINGEN" }[blad] || "ECHOKAMER", grootte: 26, gewicht: 200, spatie: 18, na: 0 }], k);
+  const u = blad === "hoofd" ? m.uitklap?.() : null;
   uitklap.m.visible = !!u?.length;
   if (u?.length) uitklap.zet([], u.map((x, i) => ({ grootte: 34, ...x, x: 40, y: 40 + i * (960 / Math.max(10, u.length)), w: 944, h: 960 / Math.max(10, u.length) - 16 })));
 }
 staat.bouwMenu = bouwMenu;
-invoer.menu = () => { bouwMenu(); toonMenu(); };
+invoer.menu = () => { blad = "hoofd"; bouwMenu(); toonMenu(); };
 invoer.kies = (ray, c) => MODI[staat.modus]?.klik?.(ray, c);
 invoer.stok = pos => { audio(); klank(pos, "tik"); puls(pos, staat.modus === "gehoor" ? 1.6 : 1.2); };
 invoer.spreek = aan => !staat.modus ? null : (aan && !staat.opname && staat.modus !== "zomer" && kern.porMic()) ? null : MODI[staat.modus]?.spreek ? MODI[staat.modus].spreek(aan) : aan ? startSpreken(false) : (staat.opname && !staat.opname.knop && stopSpreken());
@@ -178,9 +191,12 @@ const TEGELS = {
   hart: () => ["hart", { titel: "" }],
   zomer: () => ["klok", {}],          // de tegel Uitstellen: de klok (het oude hangen blijft bereikbaar als modus zomer)
 };
-// publiek alleen wat af is; de rest staat in de speeltuin (/kamer/lab/)
-// de carrière mag overal langs (ook Aanschuiven en de klok); als losse tegel blijven die in de speeltuin
-const PUBLIEK = ["katheder", "archief", "gehoor", "ontwijk", "herkennen", "speechen"], MAG = m => kern.LAB || PUBLIEK.includes(m) || !!staat.CAR?.aan;
+// alle scènes, in de volgorde van de carrière: zo staan ze in de lobby en in het polsmenu
+const VOLGORDE = ["gehoor", "herkennen", "katheder", "speechen", "ontwijk", "scoren", "talkshow", "voorlezen", "zomer", "archief", "aanzet", "hart"];
+const TITELS = { gehoor: "LUISTEREN", herkennen: "HERKENNEN", katheder: "SPREKEN", speechen: "SPEECHEN", ontwijk: "ONTWIJKEN", scoren: "SCOREN", talkshow: "AANSCHUIVEN", voorlezen: "VOORLEZEN", zomer: "UITSTELLEN", archief: "HERBELEVEN", aanzet: "AANZETTEN", hart: "ÉÉN ZIN" };
+const nuTegel = () => staat.modus === "klok" ? "zomer" : staat.modus === "gehoor" && startOpt.direct === "lr" ? "herkennen" : staat.modus === "katheder" && K.stand === "speech" ? "speechen" : staat.modus;
+// publiek: alles wat in de carrière zit, ook los te spelen; de proeven (Aanzetten, Eén zin) staan alleen in de speeltuin (/kamer/lab/)
+const PUBLIEK = VOLGORDE.filter(t => t !== "aanzet" && t !== "hart").concat("klok"), MAG = m => kern.LAB || PUBLIEK.includes(m) || !!staat.CAR?.aan;
 if (!kern.LAB) for (const b of document.querySelectorAll("[data-modus]")) if (!MAG(b.dataset.modus)) b.remove();
 if (kern.LAB) document.body.classList.add("lab");
 async function betreden(tegel) {
@@ -265,10 +281,20 @@ $("mic").addEventListener("click", async () => { stem.staat = "vraagt"; toonMic(
 toonMic();
 micAlsToegestaan().then(toonMic);
 
+// de krenten (krenten.py) worden sterren als alle andere, met een eigen plek en gevoel; clips met te veel ruis doen niet meer mee
+function krentenErbij(p) {
+  for (const k of p.krenten || []) {
+    const { id, plek, gevoel, ...s } = k; if (!plek) continue;
+    p.stemmen[id] = s; (p.ruimte.plekken ||= {})[id] = plek; if (gevoel) p.gevoel[id] = gevoel;
+  }
+  const weg = new Set(p.dof || []); for (const id of weg) delete p.stemmen[id];
+  for (const v of p.voorbeelden || []) v.stemmen = v.stemmen.filter(id => !weg.has(id));
+}
 // pakket laden, en alles offline beschikbaar maken via de service worker
 async function laden() {
   try { staat.pakket = await (await fetch("/kamer/vr/pakket.json")).json(); }
   catch { $("stand").textContent = "Het pakket kon niet laden. Ben je online geweest op deze bril?"; return; }
+  if (kern.NIEUW) krentenErbij(staat.pakket);
   await lettersKlaar;
   bouwArchief(); verdeelZetels(); bouwFiguren();
   $("stand").textContent = "";
@@ -281,7 +307,7 @@ async function laden() {
     const d = e.data; if (d?.soort !== "voortgang") return;
     $("stand").textContent = d.klaar >= d.totaal ? "Alles staat ook offline op deze bril." : `Offline bewaren: ${Math.floor(d.klaar / d.totaal * 100)}%.`;
   });
-  (navigator.serviceWorker.controller || reg.active)?.postMessage({ soort: "bewaar", ids: [...Object.keys(staat.pakket.stemmen), ...Object.values(staat.pakket.stemmen).filter(s => s.zin).map(s => "z" + s.zin.id)] });
+  (navigator.serviceWorker.controller || reg.active)?.postMessage({ soort: "bewaar", ids: [...Object.keys(staat.pakket.stemmen), ...Object.values(staat.pakket.stemmen).filter(s => s.zin).map(s => "z" + s.zin.id)].map(id => kern.NIEUW ? id + ".h" : id) });
 }
 // #beeld=katheder|archief|gehoor|ontwijk|aanzet|zomer: zonder lobby een plaatje van die ruimte, voor de tegels op de landingspagina
 async function beeld(m) {

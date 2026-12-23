@@ -82,8 +82,8 @@ export function maakEcho(X) {
       stap(G[3], V(-3, 3, -7), { gain: .9, nat: .5 }, 2); await this.uit(d * .9, geldig); if (!geldig()) return;
       stap(G[2], V(1.5, 1.8, -3.5), { gain: .9, nat: .12 }, 1.6); await this.uit(d + .5, geldig); if (!geldig()) return;
       zwijg(); await wacht(900); if (!geldig()) return;
-      const h = hoofd(); telefoon.spreekt(this.heel = speel(G[0], h.clone().add(V(0, 0, -.35)), { soort: "koor", gain: .8, nat: 0, ref: .5 }));
-      await this.uit(G[0].duration + .4, geldig);
+      const h = hoofd(); telefoon.spreekt(this.heel = speel(G.heel || G[0], h.clone().add(V(0, 0, -.35)), { soort: "koor", gain: .8, nat: 0, ref: .5 }));
+      await this.uit((G.heel || G[0]).duration + .4, geldig);
     },
 
     tik(nu) {

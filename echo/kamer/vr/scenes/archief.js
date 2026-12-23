@@ -30,11 +30,37 @@ const BASIS_LAGEN = ["onderwerp", "zinnen", "partijen"], MEER_LAGEN = ["gevoel",
 const POOLKLEUR = { kwaad: "#ff6b5b", grof: "#ff9f43", spot: "#e8d35a", grappig: "#7fe3c4", geraakt: "#7fb4ff", plechtig: "#c9b6ff", ontwijkend: "#9a948a" };
 const S = 5.5, R_GEVOEL = 7.5, L_TIJD = 40, R_ZIN = 9, R_PARTIJ = 8.5;
 const vlagIds = w => puntIds.filter(id => stemmen()[id].vlag && stemmen()[id].woord === w);
+// wat uit zichzelf mag klinken: krenten en hele zinnen. Losse woorden (kort) klinken alleen nog als jij ze roept
+const boeit = id => { const s = stemmen()[id]; return !!s && (!!s.krent || !!s.soort || (s.duur || 0) >= 2.2); };
 const soortNaam = sid => staat.pakket.zinsoorten?.find(z => z.id === sid)?.naam || sid;
 function etiket(tekst, onder, kleur, b = 3.4) {
   const m = tekstVlak(b, .62, 1024);
   schrijf(m, [{ tekst: tekst.toUpperCase(), grootte: 62, gewicht: 200, spatie: 22, kleur, max: 2 }]);
   m.visible = false; scene.add(m); return m;
+}
+// de proloog telt af zonder cijfers: een boog van lichtjes laag voor je, die mee dwaalt. Van buiten naar binnen gaan ze uit;
+// het laatste, in het midden, dooft als de telefoon bijna gaat
+function aftellen(sec, nog) {
+  const N = 23, H = .62, R = 2.1, geo = new THREE.CircleGeometry(.013, 12), g = new THREE.Group(), t0 = klok(), volg = [];
+  for (let i = 0; i < N; i++) { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0xe8c87a, transparent: true, opacity: 0, depthTest: false, depthWrite: false })); m.renderOrder = 6; g.add(m); volg.push(m); }
+  const mid = (N - 1) / 2, rang = volg.map((_, i) => i).sort((a, b) => Math.abs(b - mid) - Math.abs(a - mid) || a - b);      // buitenste eerst
+  const uit = new Map(rang.map((i, k) => [i, sec * (k + 1) / N])), q = new THREE.Euler(); let yaw = null, vorig = t0, weg = 0;
+  scene.add(g);
+  const tik = () => {
+    const nu = klok(), dt = Math.min(.1, nu - vorig), h = hoofd(); vorig = nu; if (!nog()) weg += dt;
+    q.setFromQuaternion(camera.getWorldQuaternion(new THREE.Quaternion()), "YXZ");
+    if (yaw === null) yaw = q.y; yaw += Math.atan2(Math.sin(q.y - yaw), Math.cos(q.y - yaw)) * Math.min(1, dt * 1.6);          // loom: je kijkt om, het licht volgt
+    volg.forEach((m, i) => {
+      const a = yaw - (i - mid) / mid * H, rest = uit.get(i) - (nu - t0);
+      m.position.set(h.x - Math.sin(a) * R, h.y - .98, h.z - Math.cos(a) * R); m.lookAt(h);
+      const op = Math.min(1, (nu - t0 - 1.5) / 3) * (rest > 0 ? .5 : Math.max(0, .5 + rest * .6)) * Math.max(0, 1 - weg * 2);
+      m.scale.setScalar(rest > 0 && rest < .5 ? 1 + (1 - rest / .5) * .9 : rest <= 0 ? Math.max(.01, 1.9 + rest * 1.5) : 1); m.material.opacity = Math.max(0, op);
+      if (rest <= 0 && !m.userData.uit) { m.userData.uit = true; if (uit.get(i) > sec * .8 && nog()) kern.klank(m.position.clone(), "tik", .1 + .12 * (uit.get(i) / sec - .8) * 5); }
+    });
+    if (weg > .6 || nu - t0 > sec + 1.5) { scene.remove(g); geo.dispose(); for (const m of volg) m.material.dispose(); return; }
+    setTimeout(tik, 15);
+  };
+  tik();
 }
 function bouwArchief() {
   const r = staat.pakket.ruimte || {}, gv = staat.pakket.gevoel || {};
@@ -221,6 +247,7 @@ const A = {
     this.inEpiloog = true; this.wolken = true; kern.ruimte("archief", 0);
     let binnen = true; const dwaalt = () => nog() && binnen;
     this.wolkStemmen(dwaalt); this.wolkRoep(dwaalt);
+    if (kern.NIEUW) aftellen((this.dwaal ?? 45000) / 1000, dwaalt);
     await wacht(this.dwaal ?? 45000); if (!nog()) return;
     // de wolken worden de Kamer: je zweeft naar het midden, en elke stem gaat op zijn zetel zitten
     binnen = false; invoer.lopen = invoer.vliegen = false; kamerLaag(); zaal.visible = true; vloer.visible = false;
@@ -246,7 +273,7 @@ const A = {
       if (n < 9) {
         camera.getWorldPosition(hier); const [pos, , zien] = lagen[this.laag], ver = Math.random() < .35; let best = -1, bd = 99;
         for (let k = 0; k < 40; k++) {          // meestal iemand vlakbij, soms iemand in de verte
-          const i = Math.floor(Math.random() * puntIds.length); if (!zien[i]) continue;
+          const i = Math.floor(Math.random() * puntIds.length); if (!zien[i] || (kern.NIEUW && !boeit(puntIds[i]) && Math.random() < .93)) continue;
           const d = Math.hypot(pos[i * 3] - hier.x, pos[i * 3 + 1] - hier.y, pos[i * 3 + 2] - hier.z); if (d < .7 || d > 18) continue;
           if (ver) { best = i; break; } if (d < bd) { bd = d; best = i; }
         }
@@ -276,7 +303,8 @@ const A = {
     await this.vlieg(doel.clone().sub(r.multiplyScalar(afstand)).setY(1.1), doel.clone().setY(1.6), sec, nog); return nog() ? l : null;
   },
   async barst(ids, n, tussen, gain, nog) {
-    for (const id of schud(ids || []).slice(0, n)) {
+    const rij = schud(ids || []); if (kern.NIEUW) rij.sort((a, b) => !!stemmen()[b]?.krent - !!stemmen()[a]?.krent);      // de krenten eerst
+    for (const id of rij.slice(0, n)) {
       if (!nog()) return; const i = puntIds.indexOf(id); if (i < 0) continue; const p = puntPos[i].clone();
       laad(id).then(b => { if (nog()) { speel(b, p, { soort: "koor", gain, ref: 2.5, rolloff: .8, nat: .45 }); puls(p, 1.8); } }).catch(() => {});
       await wacht(tussen);
@@ -472,7 +500,7 @@ const A = {
       for (const [, i] of dichtbij.slice(0, 7)) {
         if (spelend >= 4) break;
         const id = puntIds[i];
-        if (nu - (this.laatst.get(id) || -99) < 9 || Math.random() > .3) continue;
+        if (nu - (this.laatst.get(id) || -99) < (kern.NIEUW && !boeit(id) ? 40 : 9) || Math.random() > (kern.NIEUW && !boeit(id) ? .06 : .3)) continue;
         this.laatst.set(id, nu);
         laad(id).then(buf => {
           if (staat.modus !== "archief") return;
@@ -488,7 +516,7 @@ const A = {
       this.baken0 = nu;
       const ver = labels[this.laag].filter(l => l.ids?.length && l.pos.distanceTo(_p) > 5);
       if (!ver.length) return;
-      const l = kies(ver), id = kies(l.ids);
+      const l = kies(ver), b = kern.NIEUW ? l.ids.filter(boeit) : [], id = kies(b.length ? b : l.ids);
       laad(id).then(buf => {
         if (staat.modus !== "archief") return;
         speel(buf, l.pos, { soort: "baken", gain: .55 * (.22 + .78 * rust), filter: 2400, ref: 3.5, rolloff: .7, nat: 1 });

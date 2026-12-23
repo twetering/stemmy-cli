@@ -274,5 +274,9 @@
     "stem": "beller",
     "wanneer": "Versie 3, na Voorlezen, vóór Uitstellen (de klok)",
     "tekst": "Mooi gesproken. Ik kon hem al bijna meezeggen. Nog even, dan is het zomerreces. Beloof niets meer. Alles wat ze vragen: na de zomer."
-  }
+  },
+  "c_scoren_b": {"stem": "beller", "wanneer": "Carrière, na Vragen, vóór Scoren (vervangt c_scoren)", "tekst": "Mooie vragen. Alleen: niemand heeft ze gezien. En daar doe je het wel voor. Een debat win je niet in de zaal, dat win je vanavond op sociale media, met één filmpje van tien seconden. Dus niet naar de Kamer kijken. Kijk naar de tribune, daar zit je publiek. Je collega's doen het voor, jij leest het na. Hoe feller, hoe voller. En straks één zin van jezelf."},
+  "voor_scoren_b": {"stem": "beller", "wanneer": "begin Scoren (vrij spel; vervangt voor_scoren)", "tekst": "Even voor de duidelijkheid. Een debat win je niet in de zaal, dat win je vanavond op sociale media, met één filmpje van tien seconden. Dus niet naar de Kamer kijken. Kijk naar de tribune, daar zit je publiek. Je collega's doen het voor, jij leest het na. Hoe feller, hoe voller. Daarna één zin van jezelf."},
+  "c_voorlezen_b": {"stem": "beller", "wanneer": "Versie 3, na Aanschuiven, vóór Voorlezen (vervangt c_voorlezen)", "tekst": "Dat was niet je beste avond. Geeft niet. Morgen weer een speech. Zelf schrijven hoeft niet meer, dat gaat tegenwoordig vanzelf. Er staat niets in waar iemand tegen kan zijn. Begin jij maar. De Kamer kent hem al."},
+  "voor_voorlezen_b": {"stem": "beller", "wanneer": "begin Voorlezen (vrij spel)", "tekst": "Je bent minister, en je hebt zo een speech. Zelf schrijven hoeft niet meer, dat gaat tegenwoordig vanzelf. Er staat niets in waar iemand tegen kan zijn. Lees maar voor wat er op je blad staat. De Kamer maakt het af."}
 }

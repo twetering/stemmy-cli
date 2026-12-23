@@ -41,7 +41,7 @@
   #hoor.speelt { color:var(--goud); border-color:rgba(232,200,122,.45); }
   #labnaam { display:none; margin:-2.2vh 0 2.6vh; font-size:11px; letter-spacing:.5em; text-transform:uppercase; color:var(--goud); opacity:.7; }
   body.lab #labnaam { display:block; }
-  @media (max-width:760px) { #modi { grid-template-columns:1fr 1fr; } }
+  @media (max-width:760px) { body #modi, body.lab #modi { grid-template-columns:1fr 1fr; } #modi .modus span { letter-spacing:.2em; } }
   .modus { position:relative; display:block; aspect-ratio:16/10; border:0; border-radius:6px; overflow:hidden; cursor:pointer;
     background:#07080c center/cover no-repeat; color:inherit; font:inherit; padding:0; text-align:left; }
   .modus::before { content:""; position:absolute; inset:0; background:inherit; background-size:cover; background-position:center;
@@ -62,6 +62,8 @@
   #start .carriere span { font-size:clamp(16px,1.7vw,24px); letter-spacing:.5em; }
   #start .carriere small { position:absolute; z-index:1; right:clamp(14px,1.6vw,24px); bottom:clamp(14px,1.5vw,22px); font-size:11px; letter-spacing:.32em; text-transform:uppercase; color:var(--goud); opacity:.85; }
   #start .rij { display:flex; gap:14px; align-items:center; }
+  @media (max-width:560px) { #start .carriere { aspect-ratio:16/8; } #start .carriere span { letter-spacing:.34em; bottom:42px; } #start .carriere small { right:auto; left:clamp(14px,1.6vw,24px); }
+    .rij button, .rij .knop { white-space:nowrap; letter-spacing:.14em; } }
   #opnieuw[hidden] { display:none; }
   .modus span { position:absolute; z-index:1; left:clamp(14px,1.6vw,24px); bottom:clamp(12px,1.4vw,20px);
     font-weight:200; text-transform:uppercase; letter-spacing:.42em; font-size:clamp(13px,1.25vw,18px); color:#f1efe9; }
@@ -97,7 +99,7 @@
   #hud[hidden] { display:none; }
 </style>
 </head>
-<body>
+<body class="carr">
 <canvas id="zaal"></canvas>
 <div id="lobby">
   <h1>De Tweede Echokamer</h1>
@@ -115,13 +117,13 @@
     <button class="modus" data-modus="katheder" style="background-image:url(/kamer/vr/beeld/spreken.jpg)"><span>Spreken</span></button>
     <button class="modus" data-modus="speechen" style="background-image:url(/kamer/vr/beeld/spreken.jpg);background-position:left 25%"><span>Speechen</span></button>
     <button class="modus" data-modus="ontwijk" style="background-image:url(/kamer/vr/beeld/ontwijk.jpg?v=2)"><span>Ontwijken</span></button>
-    <button class="modus" data-modus="archief" style="background-image:url(/kamer/vr/beeld/dwalen.jpg)"><span>Herbeleven</span></button>
-    <button class="modus" data-modus="aanzet" style="background-image:url(/kamer/vr/beeld/aanzet.jpg?v=2)"><span>Aanzetten</span></button>
     <button class="modus" data-modus="scoren" style="background-image:url(/kamer/vr/beeld/ontwijk.jpg?v=2);background-position:left 30%"><span>Scoren</span></button>
-    <button class="modus" data-modus="hart" style="background-image:url(/kamer/vr/beeld/spreken.jpg);background-position:center 70%"><span>Eén zin</span></button>
+    <button class="modus" data-modus="talkshow" style="background-image:url(/kamer/vr/beeld/aanschuiven.jpg)"><span>Aanschuiven</span></button>
     <button class="modus" data-modus="voorlezen" style="background-image:url(/kamer/vr/beeld/spreken.jpg);background-position:right 40%"><span>Voorlezen</span></button>
     <button class="modus" data-modus="zomer" style="background-image:url(/kamer/vr/beeld/zomer.jpg?v=2)"><span>Uitstellen</span></button>
-    <button class="modus" data-modus="talkshow" style="background-image:url(/kamer/vr/beeld/aanschuiven.jpg)"><span>Aanschuiven</span></button>
+    <button class="modus" data-modus="archief" style="background-image:url(/kamer/vr/beeld/dwalen.jpg)"><span>Herbeleven</span></button>
+    <button class="modus" data-modus="aanzet" style="background-image:url(/kamer/vr/beeld/aanzet.jpg?v=2)"><span>Aanzetten</span></button>
+    <button class="modus" data-modus="hart" style="background-image:url(/kamer/vr/beeld/spreken.jpg);background-position:center 70%"><span>Eén zin</span></button>
   </div>
   <div id="onder">
     <button id="mic" class="rond" type="button" title="microfoon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span id="micstaat">microfoon</span></button>
@@ -141,6 +143,7 @@
     <p data-tekst="info_koptelefoon"><b>Zet een koptelefoon op.</b> De stemmen komen uit de zaal om je heen: links, rechts, achter je, ver weg. Op speakers is het een kakofonie; met een koptelefoon hoor je waar iemand zit.</p>
     <p data-tekst="info_quest"><b>In de Quest</b> · trigger: kiezen · knijpen: vastpakken · A of X ingedrukt: spreken · B of Y: menu · linkerstick: lopen · rechterstick: draaien. Bij je controllers verschijnen steeds even de knoppen die je nodig hebt.</p>
     <p data-tekst="info_scherm"><b>Op een scherm</b> · slepen: rondkijken · <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>: lopen · klikken: kiezen · <kbd>spatie</kbd>: spreken · <kbd>M</kbd>: menu · <kbd>Esc</kbd>: terug.</p>
+    <p class="alleenlab" data-tekst="info_telefoon"><b>Op je telefoon</b> · beweeg je telefoon om rond te kijken, of sleep · tikken: kiezen · duimstokje linksonder: lopen · ronde knop rechtsonder ingedrukt: spreken · ☰: menu. Met een koptelefoon, anders hoort de microfoon de Kamer in plaats van jou.</p>
     <p id="micuitleg"></p>
     <p data-tekst="info_stem"><b>Je stem</b> · Zonder microfoon werkt alles, met microfoon doe je mee. Wat je zegt, verstaat de Echokamer op haar eigen server, terwijl je praat. Daar wordt het meteen weer weggegooid: je stem gaat naar geen enkel ander bedrijf en wordt nergens bewaard. In <b>Word Kamerlid</b> geeft de zaal je eigen zinnen later terug; die opnames blijven zolang in het geheugen van je eigen apparaat en verdwijnen als je stopt. Alleen de woorden die het oor verstond, gebruikt de Echokamer om in het archief te zoeken. Die tekst bewaren we alleen als je het vinkje aanzet. Verder tellen we anoniem wat er gebeurt, zoals welke ruimte je kiest, hoe lang, en of het oor je verstond, zonder cookies.</p>
     <p data-tekst="info_bronnen"><b>Waar dit op rust</b> · <b>Scoren</b> volgt onderzoek van de <a href="https://dataschool.nl/en/news/playing-with-fire/" target="_blank" rel="noopener">Utrecht Data School</a>: politici delen online vooral zichzelf en hun partijgenoten, en felle berichten komen verder. <b>Voorlezen</b> gaat over teksten die een computer schrijft. Volgens <a href="https://nos.nl/artikel/2630963-kwart-kamervragen-met-hulp-van-ai-geschreven-aantal-neemt-toe" target="_blank" rel="noopener">de NOS</a> is een kwart van de documenten met Kamervragen deels met AI geschreven; volgens <a href="https://www.platform-investico.nl/onderzoeken/bijna-de-helft-van-alle-kamerleden-sprak-dit-jaar-door-ai-gemaakte-teksten-uit-in-debat" target="_blank" rel="noopener">Investico</a> spraken 68 Kamerleden teksten uit die grotendeels zo gemaakt zijn. Beide zijn schattingen met detectiesoftware. De speech die jij voorleest, is door ons geschreven. Van geen enkel fragment dat je hoort, beweren we dat er AI aan te pas kwam.</p>

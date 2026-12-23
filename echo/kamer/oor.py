@@ -60,7 +60,22 @@ _laatst_ms = 0
 _teller = {"verstaan": 0, "overgeslagen": 0, "heel": 0, "vol": 0, "ms": []}
 
 
-def _verstaan(x, wacht: bool = True):
+def _met_tijden(r, duur: float) -> list[list]:
+    """[[woord, begin, eind], …] in seconden: de stukjes van het model aan elkaar, een woord loopt tot het volgende begint."""
+    uit = []
+    for tok, t in zip(r.tokens, r.timestamps):
+        if tok.startswith((" ", "▁")) or not uit:
+            uit.append([tok.strip(" ▁"), t, t])
+        else:
+            uit[-1][0] += tok
+        uit[-1][2] = t + .08
+    uit = [w for w in uit if any(c.isalnum() for c in w[0])]
+    for a, b in zip(uit, uit[1:] + [["", duur, duur]]):
+        a[2] = min(b[1], a[2] + .28)
+    return [[w, round(float(s), 2), round(float(e), 2)] for w, s, e in uit]
+
+
+def _verstaan(x, wacht: bool = True, tijden: bool = False):
     """Eén keer verstaan. wacht=False (tussenresultaten): is het model bezet, sla dan over (None).
     Zo zakt bij drukte alleen het live meelezen in; de eindtekst komt er altijd, hooguit iets later."""
     global _laatst_ms
@@ -75,7 +90,7 @@ def _verstaan(x, wacht: bool = True):
         h.decode_stream(s)
         _laatst_ms = round((time.perf_counter() - t) * 1000)
         _teller["verstaan"] += 1; _teller["ms"] = (_teller["ms"] + [_laatst_ms])[-200:]
-        return s.result.text.strip()
+        return _met_tijden(s.result, len(x) / SR) if tijden else s.result.text.strip()
     finally:
         _verstaan_slot.release()
 
@@ -155,6 +170,13 @@ def heel(pcm: bytes) -> str:
     x = np.frombuffer(pcm[: len(pcm) // 2 * 2], np.int16).astype(np.float32)[: SR * 20] / 32768
     _teller["heel"] += 1
     return (_verstaan(x) or "") if len(x) > SR * .3 else ""
+
+
+def woorden(pcm: bytes) -> list[list]:
+    """Je ene zin (carrière) nog eens, nu met de tijd van elk woord: zo kan de zaal de kern ervan herhalen. Blijft hier, wordt niet bewaard."""
+    import numpy as np
+    x = np.frombuffer(pcm[: len(pcm) // 2 * 2], np.int16).astype(np.float32)[: SR * 22] / 32768
+    return (_verstaan(x, tijden=True) or []) if len(x) > SR * .3 else []
 
 
 def drukte() -> dict:

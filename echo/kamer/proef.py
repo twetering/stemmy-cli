@@ -30,6 +30,7 @@ import websockets
 
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 ROOT = Path(__file__).resolve().parent.parent.parent
+DATA = Path(__file__).resolve().parent / "data"
 
 NEPMIC = """
 window.__fouten = []; addEventListener('error', e => __fouten.push(String(e.message))); addEventListener('unhandledrejection', e => __fouten.push('belofte: ' + (e.reason?.stack || e.reason)));
@@ -115,7 +116,10 @@ async def speel(modus: str, uit: Path, stem: Path | None, elke: float, max_sec: 
 
             async def geef(p):                     # uit de spiegel, en anders gewoon van de server
                 naam = p["request"]["url"].split("?")[0].rsplit("/", 1)[1]
-                f = spiegel / "pakket.json" if naam == "pakket.json" else spiegel / "clips" / f"{naam}.mp3"
+                kaal = naam.removesuffix(".h")          # .h = de clip in vol geluid (helder.py)
+                paden = [spiegel / "pakket.json"] if naam == "pakket.json" else [*([DATA / "helder" / f"{kaal}.mp3"] if kaal != naam else []),
+                                                                                 DATA / "koor" / f"{kaal}.mp3", DATA / "krenten" / f"{kaal}.mp3", spiegel / "clips" / f"{kaal}.mp3"]
+                f = next((x for x in paden if x.is_file()), paden[-1])
                 if f.is_file():
                     soort = "application/json" if f.suffix == ".json" else "audio/mpeg"
                     await zend("Fetch.fulfillRequest", requestId=p["requestId"], responseCode=200, responseHeaders=[{"name": "Content-Type", "value": soort}],

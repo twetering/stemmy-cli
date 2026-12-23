@@ -193,7 +193,7 @@ export function maakScoren(X, kist) {
         speel(buf, hoofd().add(V(0, -.18, .12)), { soort: "ik", gain: .95, nat: .1, ref: 1 }); await wacht(buf.duration * 1000 + 200);     // je zei niets: dan zegt de opname het
         return m === mijn() ? buf : null;
       };
-      if (!await zegt(spoor.zinTekst(), z.buf, 12)) return;
+      if (!await zegt(spoor.zinTekst(), spoor.kernBuf(), 12)) return;
       kern.meet("spel", { wat: "zin_scoren", deel: "heel" });
       await this.schiet(.1, null, true, m); if (m !== mijn()) return;
       for (let k = this.fans; k > 2; k -= 3) { if (m !== mijn()) return; this.zetFans(k - 3); await wacht(110); }

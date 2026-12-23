@@ -32,6 +32,8 @@ rsync -a --delete --exclude data/ --exclude __pycache__ echo/tafel/ "$HOST":/opt
 [ -d echo/kamer/data/verteller ] && rsync -a --include '*.mp3' --exclude '*' echo/kamer/data/verteller/ "$HOST":/opt/echokamer/echo/kamer/data/verteller/
 # Het koor: Kamerleden over de Kamer zelf (koor.py)
 [ -f echo/kamer/data/koor/koor.json ] && rsync -a --include 'koor.json' --include '*.mp3' --exclude '*' echo/kamer/data/koor/ "$HOST":/opt/echokamer/echo/kamer/data/koor/
+# De krenten (krenten.py) en de oude clips in vol geluid (helder.py)
+for m in krenten helder; do [ -d echo/kamer/data/$m ] && rsync -a --include '*.json' --include '*.mp3' --exclude '*' echo/kamer/data/$m/ "$HOST":/opt/echokamer/echo/kamer/data/$m/; done
 # Elders (speeltuin): alleen de twee proefclips; Bundestag-zinnen knipt de server zelf
 ls echo/kamer/data/elders/*.mp3 >/dev/null 2>&1 && ssh "$HOST" mkdir -p /opt/echokamer/echo/kamer/data/elders && \
   rsync -a echo/kamer/data/elders/*.mp3 "$HOST":/opt/echokamer/echo/kamer/data/elders/
